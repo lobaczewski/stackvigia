@@ -1,6 +1,10 @@
 """Command-line interface for InfraPilot."""
 
+from pathlib import Path
+
 import typer
+
+from infrapilot.discovery import DiscoveryResult, discover
 
 app = typer.Typer(
     add_completion=False,
@@ -15,6 +19,60 @@ def main() -> None:
 
 
 @app.command()
-def scan() -> None:
-    """Scan configuration files (not implemented yet)."""
-    typer.echo("Scanning is not implemented yet.")
+def scan(
+    path: Path = typer.Argument(
+        ...,
+        metavar="PATH",
+        help="Terraform/YAML file or directory to discover recursively.",
+    ),
+) -> None:
+    """Discover Terraform and YAML candidate files without parsing them."""
+    result = discover(path)
+    _print_diagnostics(result)
+    if result.has_errors:
+        raise typer.Exit(code=3)
+
+    for file in result.files:
+        typer.echo(f"{file.kind.value}\t{_escape_terminal_text(file.path.as_posix())}")
+
+    suffix = "; discovery incomplete" if result.is_partial else ""
+    typer.echo(f"Discovered {len(result.files)} supported file(s){suffix}.")
+    if result.is_partial:
+        raise typer.Exit(code=4)
+
+
+def _print_diagnostics(result: DiscoveryResult) -> None:
+    for diagnostic in result.diagnostics:
+        severity = diagnostic.severity.value
+        code = diagnostic.code.value
+        path = _escape_terminal_text(diagnostic.path.as_posix())
+        message = _escape_terminal_text(diagnostic.message)
+        typer.echo(f"{severity}[{code}] {path}: {message}", err=True)
+
+
+def _escape_terminal_text(value: str) -> str:
+    """Render untrusted text without terminal control characters."""
+    escapes = {
+        "\\": "\\\\",
+        "\t": "\\t",
+        "\n": "\\n",
+        "\r": "\\r",
+        "\b": "\\b",
+        "\f": "\\f",
+        "\v": "\\v",
+    }
+    rendered: list[str] = []
+    for character in value:
+        if character in escapes:
+            rendered.append(escapes[character])
+        elif character.isprintable():
+            rendered.append(character)
+        else:
+            codepoint = ord(character)
+            if codepoint <= 0xFF:
+                rendered.append(f"\\x{codepoint:02x}")
+            elif codepoint <= 0xFFFF:
+                rendered.append(f"\\u{codepoint:04x}")
+            else:
+                rendered.append(f"\\U{codepoint:08x}")
+    return "".join(rendered)
