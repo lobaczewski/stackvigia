@@ -1,0 +1,5 @@
+defaults: &defaults
+  image: nginx:stable
+service:
+  <<: *defaults
+  name: synthetic-web

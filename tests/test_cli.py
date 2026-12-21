@@ -49,7 +49,10 @@ def test_scan_explicit_file(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert result.stdout == (
-        f"terraform\t{path.as_posix()}\nDiscovered 1 supported file(s).\n"
+        f"terraform\t{path.as_posix()}\n"
+        "Discovered 1 supported file(s).\n"
+        "Parsed 1/1 file(s); recognized 0 Kubernetes resource candidate(s); "
+        "0 unrelated YAML file(s).\n"
     )
     assert result.stderr == ""
 
@@ -68,6 +71,8 @@ def test_scan_directory_output_is_sorted(tmp_path: Path) -> None:
         f"terraform\t{terraform.as_posix()}\n"
         f"yaml-candidate\t{yaml.as_posix()}\n"
         "Discovered 2 supported file(s).\n"
+        "Parsed 2/2 file(s); recognized 0 Kubernetes resource candidate(s); "
+        "1 unrelated YAML file(s).\n"
     )
 
 
@@ -147,6 +152,8 @@ def test_scan_partial_discovery_exits_four(
     assert result.stdout == (
         f"terraform\t{path.as_posix()}\n"
         "Discovered 1 supported file(s); discovery incomplete.\n"
+        "Parsed 1/1 file(s); recognized 0 Kubernetes resource candidate(s); "
+        "0 unrelated YAML file(s).\n"
     )
     assert "warning[PERMISSION_DENIED]" in result.stderr
     assert blocked.as_posix() in result.stderr
@@ -165,6 +172,8 @@ def test_scan_escapes_filename_control_characters(tmp_path: Path) -> None:
         f"yaml-candidate\t{tmp_path.as_posix()}/line\\nbreak.yaml\n"
         f"terraform\t{tmp_path.as_posix()}/tab\\tname.tf\n"
         "Discovered 3 supported file(s).\n"
+        "Parsed 3/3 file(s); recognized 0 Kubernetes resource candidate(s); "
+        "2 unrelated YAML file(s).\n"
     )
     assert escape.name not in result.stdout
     assert newline.name not in result.stdout
@@ -180,3 +189,165 @@ def test_scan_escapes_diagnostic_paths(tmp_path: Path) -> None:
     assert result.exit_code == 3
     assert "missing\\n\\t\\x1b.tf" in result.stderr
     assert "\x1b" not in result.stderr
+
+
+def test_scan_parses_kubernetes_and_unrelated_yaml_without_printing_values(
+    tmp_path: Path,
+) -> None:
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "apiVersion: apps/v1\n"
+        "kind: Deployment\n"
+        "metadata:\n"
+        "  name: synthetic-web\n"
+        "data:\n"
+        "  password: synthetic-cli-sensitive-value\n"
+        "---\n"
+        "apiVersion: v1\n"
+        "kind: ConfigMap\n",
+        encoding="utf-8",
+    )
+    unrelated = tmp_path / "settings.yaml"
+    unrelated.write_text("name: synthetic-application\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    assert f"yaml-candidate\t{manifest.as_posix()}\n" in result.stdout
+    assert f"yaml-candidate\t{unrelated.as_posix()}\n" in result.stdout
+    assert (
+        "Parsed 2/2 file(s); recognized 2 Kubernetes resource candidate(s); "
+        "1 unrelated YAML file(s).\n"
+    ) in result.stdout
+    assert "synthetic-cli-sensitive-value" not in result.stdout
+    assert "password" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("filename", "content", "code"),
+    [
+        (
+            "broken.yaml",
+            "password: synthetic-yaml-cli-sensitive-value\nbroken: [value\n",
+            "INVALID_YAML",
+        ),
+        (
+            "broken.tf",
+            'password = "synthetic-tf-cli-sensitive-value"\nbroken = [var.value\n',
+            "INVALID_TERRAFORM",
+        ),
+    ],
+)
+def test_scan_malformed_file_is_partial_and_never_exposes_source(
+    tmp_path: Path, filename: str, content: str, code: str
+) -> None:
+    path = tmp_path / filename
+    path.write_text(content, encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 4
+    assert f"warning[{code}]" in result.stderr
+    assert "Parsed 0/1 file(s)" in result.stdout
+    assert "sensitive-value" not in result.stdout
+    assert "sensitive-value" not in result.stderr
+    assert "password" not in result.stdout
+    assert "password" not in result.stderr
+    assert "Unexpected" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [
+        ("value: &anchor [1]\nother: *anchor\n", "YAML_ALIAS_NOT_SUPPORTED"),
+        ("value:\n  <<:\n    nested: true\n", "YAML_MERGE_KEY_NOT_SUPPORTED"),
+        ("value: 1\nvalue: 2\n", "DUPLICATE_YAML_KEY"),
+    ],
+)
+def test_scan_yaml_feature_and_duplicate_diagnostics(
+    tmp_path: Path, content: str, code: str
+) -> None:
+    path = tmp_path / "invalid.yaml"
+    path.write_text(content, encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 4
+    assert f"warning[{code}]" in result.stderr
+    assert "Parsed 0/1 file(s)" in result.stdout
+
+
+def test_scan_single_kubernetes_discriminator_is_not_a_warning(tmp_path: Path) -> None:
+    path = tmp_path / "incomplete.yaml"
+    path.write_text("kind: Deployment\nmetadata: []\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    assert "INVALID_KUBERNETES_RESOURCE" not in result.stderr
+    assert "1 unrelated YAML file(s)" in result.stdout
+
+
+def test_scan_invalid_candidate_with_both_discriminators_is_partial(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "invalid-candidate.yaml"
+    path.write_text("apiVersion: v1\nkind: ConfigMap\nmetadata: []\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 4
+    assert "warning[INVALID_KUBERNETES_RESOURCE]" in result.stderr
+    assert "(document 1)" in result.stderr
+    assert "Parsed 1/1 file(s)" in result.stdout
+    assert "0 unrelated YAML file(s)" in result.stdout
+
+
+def test_scan_continues_when_every_discovered_file_fails(tmp_path: Path) -> None:
+    for name in ("a.yaml", "b.yaml"):
+        (tmp_path / name).write_text("broken: [yaml\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == 4
+    assert result.stderr.count("warning[INVALID_YAML]") == 2
+    assert "Discovered 2 supported file(s)." in result.stdout
+    assert "Parsed 0/2 file(s)" in result.stdout
+
+
+def test_scan_escapes_parse_diagnostic_paths(tmp_path: Path) -> None:
+    path = tmp_path / "broken\n\x1b.yaml"
+    path.write_text("broken: [yaml\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 4
+    assert "broken\\n\\x1b.yaml" in result.stderr
+    assert "\x1b" not in result.stderr
+    assert "broken\n" not in result.stderr
+
+
+def test_scan_prohibited_yaml_character_processes_valid_sibling_without_traceback(
+    tmp_path: Path,
+) -> None:
+    malformed = tmp_path / "a-malformed.yaml"
+    malformed.write_bytes(b"password: synthetic-nul-sensitive-value\ninvalid: \x00\n")
+    valid = tmp_path / "b-valid.yaml"
+    valid.write_text("name: synthetic-valid-sibling\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == 4
+    assert result.stderr.count("warning[INVALID_YAML]") == 1
+    assert "Parsed 1/2 file(s)" in result.stdout
+    assert "1 unrelated YAML file(s)" in result.stdout
+    assert f"yaml-candidate\t{valid.as_posix()}" in result.stdout
+    assert "Traceback" not in result.stdout
+    assert "Traceback" not in result.stderr
+    assert "synthetic-nul-sensitive-value" not in result.stdout
+    assert "synthetic-nul-sensitive-value" not in result.stderr
+    assert "password" not in result.stdout
+    assert "password" not in result.stderr
+    assert "unacceptable character" not in result.stderr

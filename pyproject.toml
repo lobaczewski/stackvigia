@@ -9,6 +9,8 @@ description = "A CLI for analyzing Terraform and Kubernetes configuration files.
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "PyYAML>=6.0.5,<7",
+    "python-hcl2>=7.3.1,<8",
     "typer>=0.12",
 ]
 
@@ -32,6 +34,7 @@ testpaths = ["tests"]
 line-length = 88
 src = ["src", "tests"]
 target-version = "py311"
+extend-exclude = ["session-*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

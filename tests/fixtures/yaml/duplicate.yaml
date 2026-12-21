@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: first-name
+  name: duplicate-name
+data:
+  password: synthetic-duplicate-sensitive-value

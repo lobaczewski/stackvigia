@@ -5,6 +5,7 @@ from pathlib import Path
 import typer
 
 from infrapilot.discovery import DiscoveryResult, discover
+from infrapilot.parsing import ParseBatchResult, parse_files
 
 app = typer.Typer(
     add_completion=False,
@@ -26,18 +27,27 @@ def scan(
         help="Terraform/YAML file or directory to discover recursively.",
     ),
 ) -> None:
-    """Discover Terraform and YAML candidate files without parsing them."""
+    """Discover and parse Terraform and YAML candidate files."""
     result = discover(path)
     _print_diagnostics(result)
     if result.has_errors:
         raise typer.Exit(code=3)
+
+    parsed = parse_files(result.files)
+    _print_parse_diagnostics(parsed)
 
     for file in result.files:
         typer.echo(f"{file.kind.value}\t{_escape_terminal_text(file.path.as_posix())}")
 
     suffix = "; discovery incomplete" if result.is_partial else ""
     typer.echo(f"Discovered {len(result.files)} supported file(s){suffix}.")
-    if result.is_partial:
+    if parsed.files:
+        typer.echo(
+            f"Parsed {parsed.parsed_count}/{len(parsed.files)} file(s); "
+            f"recognized {len(parsed.resources)} Kubernetes resource candidate(s); "
+            f"{parsed.unrelated_yaml_count} unrelated YAML file(s)."
+        )
+    if result.is_partial or parsed.is_partial:
         raise typer.Exit(code=4)
 
 
@@ -48,6 +58,21 @@ def _print_diagnostics(result: DiscoveryResult) -> None:
         path = _escape_terminal_text(diagnostic.path.as_posix())
         message = _escape_terminal_text(diagnostic.message)
         typer.echo(f"{severity}[{code}] {path}: {message}", err=True)
+
+
+def _print_parse_diagnostics(result: ParseBatchResult) -> None:
+    for diagnostic in result.diagnostics:
+        severity = diagnostic.severity.value
+        code = diagnostic.code.value
+        location = _escape_terminal_text(diagnostic.path.as_posix())
+        if diagnostic.document is not None:
+            location += f" (document {diagnostic.document})"
+        if diagnostic.line is not None:
+            location += f":{diagnostic.line}"
+            if diagnostic.column is not None:
+                location += f":{diagnostic.column}"
+        message = _escape_terminal_text(diagnostic.message)
+        typer.echo(f"{severity}[{code}] {location}: {message}", err=True)
 
 
 def _escape_terminal_text(value: str) -> str:

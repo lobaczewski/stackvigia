@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: valid-prefix
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: synthetic-secret
+stringData:
+  password: synthetic-yaml-sensitive-value
+  malformed: [unterminated

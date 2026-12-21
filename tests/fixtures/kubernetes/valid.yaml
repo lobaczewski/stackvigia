@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synthetic-web
+  namespace: development
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: web
+          image: nginx:stable
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  generateName: synthetic-settings-
+data:
+  LOG_LEVEL: info
