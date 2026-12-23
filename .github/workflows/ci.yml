@@ -1,0 +1,154 @@
+# Tests, lint and packaging checks. No secrets, no publishing, no deployment,
+# and no GitHub Code Scanning upload.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install project with development extras
+        run: python -m pip install --editable ".[dev]"
+
+      - name: Record installed versions
+        run: |
+          python --version
+          python -m pip freeze --all
+
+      - name: Check dependency consistency
+        run: python -m pip check
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check formatting
+        run: ruff format --check .
+
+      - name: Run tests (offline SARIF schema validation is mandatory)
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest -p no:cacheprovider -rs | tee "$RUNNER_TEMP/pytest.log"
+          if grep -Eq '[0-9]+ skipped' "$RUNNER_TEMP/pytest.log"; then
+            echo "::error::Tests were skipped; every test must run."
+            exit 1
+          fi
+
+  package:
+    name: Build and install (Python 3.11)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install build tooling
+        run: |
+          python -m pip install --editable ".[dev]"
+          python -m pip freeze --all
+
+      - name: Build wheel and sdist outside the checkout
+        run: python -m build --outdir "$RUNNER_TEMP/dist" .
+
+      - name: Inspect archive contents and metadata
+        run: python scripts/check_dist.py "$RUNNER_TEMP/dist"
+
+      - name: Install wheel in a fresh environment and smoke-test it
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV python -m venv venv-wheel
+          venv-wheel/bin/python -m pip install dist/infrapilot-*-py3-none-any.whl
+          venv-wheel/bin/python -m pip freeze --all
+          env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV venv-wheel/bin/python \
+            "$GITHUB_WORKSPACE/scripts/smoke_installed.py" \
+            --python "$RUNNER_TEMP/venv-wheel/bin/python" --out "$RUNNER_TEMP/smoke-wheel"
+
+      - name: Install sdist in a fresh environment and smoke-test it
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV python -m venv venv-sdist
+          venv-sdist/bin/python -m pip install dist/infrapilot-*.tar.gz
+          venv-sdist/bin/python -m pip freeze --all
+          env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV venv-sdist/bin/python \
+            "$GITHUB_WORKSPACE/scripts/smoke_installed.py" \
+            --python "$RUNNER_TEMP/venv-sdist/bin/python" --out "$RUNNER_TEMP/smoke-sdist"
+
+      - name: Validate generated SARIF against the vendored OASIS schema
+        run: |
+          python scripts/validate_sarif.py \
+            "$RUNNER_TEMP/smoke-wheel/infrapilot-example.sarif" \
+            "$RUNNER_TEMP/smoke-sdist/infrapilot-example.sarif"
+          cmp "$RUNNER_TEMP/smoke-wheel/infrapilot-example.sarif" \
+            "$RUNNER_TEMP/smoke-sdist/infrapilot-example.sarif"
+
+      - name: Collect the three verified artifact files
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          out="$RUNNER_TEMP/artifacts"
+          mkdir -p "$out"
+          cp "$RUNNER_TEMP/dist/infrapilot-${version}-py3-none-any.whl" "$out/"
+          cp "$RUNNER_TEMP/dist/infrapilot-${version}.tar.gz" "$out/"
+          cp "$RUNNER_TEMP/smoke-wheel/infrapilot-example.sarif" "$out/"
+          for file in "infrapilot-${version}-py3-none-any.whl" \
+                      "infrapilot-${version}.tar.gz" infrapilot-example.sarif; do
+            test -s "$out/$file" || { echo "::error::missing or empty $file"; exit 1; }
+          done
+          test "$(find "$out" -type f | wc -l)" -eq 3
+          ls -l "$out"
+
+      - name: Upload distributions and synthetic SARIF
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: infrapilot-dist-and-sarif
+          path: ${{ runner.temp }}/artifacts/
+          if-no-files-found: error
+          retention-days: 7

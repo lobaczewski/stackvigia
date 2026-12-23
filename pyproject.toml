@@ -1,5 +1,6 @@
 [build-system]
-requires = ["hatchling"]
+# Hatchling 1.33.0 is the release verified for wheel and sdist builds.
+requires = ["hatchling>=1.33.0,<2"]
 build-backend = "hatchling.build"
 
 [project]
@@ -16,9 +17,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "build>=1.6.1,<2",
     "jsonschema>=4.23,<5",
     "pytest>=8",
-    "ruff>=0.8",
+    # Exact pin: Ruff changes lint rules and formatting between releases.
+    "ruff==0.17.2",
 ]
 
 [project.scripts]
@@ -26,6 +29,21 @@ infrapilot = "infrapilot.cli:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/infrapilot"]
+
+# Explicit allowlist: local files that are not ignored by Git (for example
+# conversation exports) must never enter the sdist. Hatchling also always adds
+# the root .gitignore. scripts/check_dist.py verifies the actual archives.
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/infrapilot",
+    "tests",
+    "scripts/check_dist.py",
+    "scripts/smoke_installed.py",
+    "scripts/validate_sarif.py",
+    "README.md",
+    "pyproject.toml",
+]
+exclude = ["__pycache__", "*.py[cod]"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

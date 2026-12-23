@@ -6,6 +6,8 @@ InfraPilot is an original Python CLI intended to analyze Terraform and Kubernete
 
 Phase 5 adds machine-readable JSON and SARIF 2.1.0 reports and configurable severity thresholds to the Phase 4 foundation: deterministic file discovery, safe Terraform HCL2 and multi-document YAML parsing, conservative Kubernetes resource candidate recognition, a normalized resource model, and six declaration-only static security rules. InfraPilot does not evaluate Terraform expressions or determine effective runtime security.
 
+Version 0.1.0 can be built as a wheel and an sdist and installed cleanly. A GitHub Actions workflow tests it across Python 3.11–3.14. Nothing is published, and the repository has no project license. See [Continuous integration](#continuous-integration).
+
 ## Requirements and dependencies
 
 - Python 3.11 or newer
@@ -22,7 +24,25 @@ Parser dependency ranges are bounded in `pyproject.toml`. The exact versions use
 | `lark` (transitive) | Managed by python-hcl2 | `1.3.1` |
 | `regex` (transitive) | Managed by python-hcl2 | `2026.12.19` |
 
-The local verification interpreter was CPython 3.14.4. Python 3.11 runtime verification remains pending because a Python 3.11 interpreter was not available; Ruff continues to target Python 3.11 and no newer language syntax is used.
+### Supported and verified Python versions
+
+`requires-python` is `>=3.11`, and the CI workflow tests Python 3.11, 3.12, 3.13, and 3.14. Intended support is not the same as verified support:
+
+- **Verified locally:** CPython 3.14.4 on Linux. The full test suite, Ruff, `pip check`, wheel and sdist builds, and clean installs of both distributions passed.
+- **Awaiting the first remote CI run:** Python 3.11, 3.12, and 3.13, and the 3.14 job on a GitHub-hosted runner. A version counts as verified only after its CI job has passed.
+
+Ruff targets Python 3.11, and no newer language syntax is used.
+
+### Development and build tooling
+
+| Tool | Constraint | Why |
+| --- | --- | --- |
+| `ruff` | `==0.17.2` | Exact pin. Ruff changes lint rules and formatting between releases, so an unpinned version could fail CI without any code change. Ruff ships one `py3-none` wheel that requires Python 3.7 or newer, so the same version works on every matrix version. |
+| `build` | `>=1.6.1,<2` | PyPA build front end (development only). 1.6.1 is the verified version. |
+| `jsonschema` | `>=4.23,<5` | Offline SARIF schema validation (development only). 4.26.0 is the verified version. |
+| `hatchling` | `>=1.33.0,<2` (`[build-system]`) | Build backend. Builds were verified with 1.33.0. |
+
+Runtime constraints are unchanged, and Typer still has no upper bound. Builds are **not** fully reproducible or locked: transitive dependencies are unpinned, and every CI job records the versions it actually installed with `pip freeze`. For example, on 2026-12-23 a fresh install of the wheel resolved Typer 0.29.5, which also installs pydantic, while the development environment had Typer 0.27.3. Both passed the smoke tests.
 
 ## Development setup
 
@@ -34,6 +54,65 @@ python3 -m venv .venv
 python -m pip install --editable ".[dev]"
 ```
 
+### Building and verifying distributions
+
+Build outside the checkout, so build output never mixes with the sources:
+
+```sh
+DIST="$(mktemp -d)"
+python -m build --outdir "$DIST/dist" .
+python scripts/check_dist.py "$DIST/dist"
+```
+
+`scripts/check_dist.py` uses only the standard library. It reads archive member names and metadata without extracting anything to disk, and it fails unless all of the following hold:
+
+- There is exactly one non-empty wheel and one non-empty sdist.
+- `Name`, `Version`, `Requires-Python`, the runtime `Requires-Dist` entries, and the `infrapilot` console entry point match `pyproject.toml`.
+- No member has an unsafe name (absolute, `..`, backslash, or control characters), and the sdist contains no symlinks or other special members.
+- Neither archive contains conversation exports, `session-ses_*` files, `.env` files, virtual environments, caches, bytecode, build output, VCS directories, key or credential files, or SARIF files.
+- The wheel contains exactly the `infrapilot` package plus its `.dist-info` directory.
+- The sdist contains only the allowlisted files, each byte-identical to the checkout. The schema, its NOTICE, the three scripts, and every test file are required.
+
+Package contents:
+
+- **Wheel:** the `infrapilot` package only. No tests, schema, or scripts.
+- **Sdist:** `src/infrapilot`, `tests/` (with fixtures, the unmodified SARIF schema, and `tests/schemas/NOTICE.md`), `scripts/check_dist.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `README.md`, and `pyproject.toml`. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
+
+Install each distribution in its own fresh virtual environment and run the smoke test from outside the checkout:
+
+```sh
+python3 -m venv "$DIST/venv-wheel"
+"$DIST/venv-wheel/bin/python" -m pip install "$DIST"/dist/infrapilot-*.whl
+python scripts/smoke_installed.py --python "$DIST/venv-wheel/bin/python" --out "$DIST/smoke-wheel"
+python scripts/validate_sarif.py "$DIST/smoke-wheel/infrapilot-example.sarif"
+```
+
+For the sdist, use `pip install "$DIST"/dist/infrapilot-*.tar.gz` in a second environment, which builds it from source.
+
+`scripts/smoke_installed.py` runs the environment's own `infrapilot` executable from a temporary directory, with `PYTHONPATH` and `PYTHONHOME` unset. It also confirms that `infrapilot.__file__` is inside that environment, that the installation is not editable, and that `pip check` passes. Its synthetic fixtures expect:
+
+- `--help`: exit `0`.
+- A private S3 ACL: exit `0`.
+- TF-002 (high) plus K8S-004 (medium): exit `1` by default and with `--fail-on high`, exit `0` with `--fail-on critical` or `--fail-on none`.
+- A partial scan: exit `4` even with a high finding and with `--fail-on none`.
+- A missing path: exit `3`. An invalid `--format`: exit `2`.
+
+It also checks the JSON fields and SARIF results, that stderr is empty in machine formats, and that reports use relative paths and no raw configuration values. It writes the synthetic SARIF to `infrapilot-example.sarif`. `scripts/validate_sarif.py` validates SARIF offline against the pinned schema and exits non-zero on any error.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests targeting `main` (ordinary `pull_request`, not `pull_request_target`), and on manual dispatch.
+
+- **Permissions:** `contents: read` only. No secrets, no write permissions, and `persist-credentials: false` on checkout.
+- **Pinned actions:** each action is pinned to the full commit SHA of a verified upstream release:
+  - `actions/checkout` v7.0.1: `3d3c42e5aac5ba805825da76410c181273ba90b1`
+  - `actions/setup-python` v7.1.0: `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`
+  - `actions/upload-artifact` v7.0.2: `cf430e030ddbb5b0abf93d22962f4752f3646cd9`
+- **`test` job:** Python 3.11–3.14 on Ubuntu, with `fail-fast: false` and a 15-minute timeout. It installs `.[dev]`, records versions, then runs `pip check`, `ruff check`, `ruff format --check`, and `pytest`. The job fails if any test is skipped, so offline SARIF schema validation cannot be bypassed.
+- **`package` job:** Python 3.11 (the minimum), after `test`. It builds the wheel and sdist into the runner's temporary directory, runs `check_dist.py`, installs each distribution in a fresh environment and smoke-tests it, validates both generated SARIF files against the schema, and confirms they are identical.
+- **Artifact:** the job uploads one artifact, `infrapilot-dist-and-sarif`, retained for 7 days. It contains exactly three files, each checked to exist and be non-empty first: the wheel, the sdist, and `infrapilot-example.sarif`, generated from synthetic fixtures with relative paths. No workspace, logs, or scan inputs are uploaded.
+
+Schema validation and artifact upload do not mean GitHub Code Scanning has accepted the report. This workflow does not upload SARIF to Code Scanning. Enabling that later would require Code Scanning to be available for this private repository, a `security-events: write` permission, and checking how the service processes these results. No package is published, and no release or tag is created.
 ## CLI
 
 Inspect the available commands:
@@ -118,7 +197,7 @@ The SARIF output is a single-run [SARIF 2.1.0](https://docs.oasis-open.org/sarif
 - `partialFingerprints` holds a line-independent SHA-256 hash (`infrapilotFinding/v1`) of the rule, source path, document, resource identity, and subject.
 - Discovery and parsing diagnostics and unevaluated checks are `toolExecutionNotifications`, not results. `executionSuccessful` is `false` only for fatal scans; partial scans are flagged with the run property `scanStatus: partial`.
 
-`tests/test_sarif_schema.py` validates findings, partial, fatal, outside-root, and undecodable-path reports against a vendored copy of the official OASIS SARIF 2.1.0 schema, pinned by SHA-256, with the development-only `jsonschema` package (tested with 4.26.0, Draft 4 validator, as the schema declares). Validation runs offline, and a negative test confirms that invalid logs are rejected. The schema is © OASIS Open and is vendored unmodified for tests only; see [`tests/schemas/NOTICE.md`](tests/schemas/NOTICE.md) for its source and terms. JSON Schema `format` keywords such as `uri` are not checked by `jsonschema` without optional extras, so URI syntax is covered by the encoding tests instead. The output has not been uploaded to a code-scanning service.
+`tests/test_sarif_schema.py` validates findings, partial, fatal, outside-root, and undecodable-path reports against a vendored copy of the official OASIS SARIF 2.1.0 schema, pinned by SHA-256, with the development-only `jsonschema` package (tested with 4.26.0, Draft 4 validator, as the schema declares). Validation runs offline, and a negative test confirms that invalid logs are rejected. The schema is © OASIS Open and is vendored unmodified. It is used by the tests and `scripts/validate_sarif.py`, and it is shipped in the sdist but not the wheel. See [`tests/schemas/NOTICE.md`](tests/schemas/NOTICE.md) for its source, hash, and the full OASIS Notices text. JSON Schema `format` keywords such as `uri` are not checked by `jsonschema` without optional extras, so URI syntax is covered by the encoding tests instead. The output has not been uploaded to a code-scanning service.
 
 Reports follow the same confidentiality rules as terminal output: they contain no source excerpts, configuration bodies, raw security-relevant values, mapping key values, or unresolved expressions. Regression tests check that synthetic secret values, annotation keys and values, environment values, and text on a failed YAML line appear in no format's output.
 
@@ -282,7 +361,7 @@ Scans perform no network requests, subprocess execution, Terraform or kubectl co
 2. **Discovery and classification — completed:** recursive discovery, exclusions, symlink checks, structured diagnostics, and deterministic output.
 3. **Safe parsing and semantic recognition — completed:** Terraform HCL2 parsing, restricted multi-document YAML, resource limits, and conservative Kubernetes candidate recognition.
 4. **Normalized model and rule engine — completed:** stable resource representations, rule interfaces, severities, source-backed references, six initial security checks, and security-finding exit behavior.
-5. **Reporting and CI integration — current:** JSON/SARIF output and severity thresholds.
+5. **Reporting and CI integration — current:** JSON/SARIF output, severity thresholds, GitHub Actions CI, and wheel/sdist build and install verification (no publishing).
 6. **Hardening and release readiness:** larger fixtures, additional resource limits, Python version matrices, packaging, and release automation.
 
 ## Quality checks
@@ -291,5 +370,8 @@ Scans perform no network requests, subprocess execution, Terraform or kubectl co
 python -m pytest
 ruff check .
 ruff format --check .
+python -m pip check
 git diff --check
 ```
+
+See [Building and verifying distributions](#building-and-verifying-distributions) for the package checks.

@@ -16,3 +16,7 @@ htmlcov/
 
 # Local environment files
 .env
+
+# Local Claude Code conversation exports and session logs (repository root only)
+/session-ses_*.md
+/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-claude-code-v*.txt
