@@ -1,5 +1,6 @@
 """Command-line interface for InfraPilot."""
 
+from enum import StrEnum
 from pathlib import Path
 
 import typer
@@ -7,6 +8,23 @@ import typer
 from infrapilot.analysis import AnalysisResult, Finding, analyze
 from infrapilot.discovery import DiscoveryResult, discover
 from infrapilot.parsing import ParseBatchResult, parse_files
+from infrapilot.reporting import (
+    ScanReport,
+    SeverityThreshold,
+    build_report,
+    render_json,
+    render_sarif,
+)
+from infrapilot.reporting.model import resource_reference
+
+
+class OutputFormat(StrEnum):
+    """Report formats written to stdout."""
+
+    TEXT = "text"
+    JSON = "json"
+    SARIF = "sarif"
+
 
 app = typer.Typer(
     add_completion=False,
@@ -27,18 +45,64 @@ def scan(
         metavar="PATH",
         help="Terraform/YAML file or directory to discover recursively.",
     ),
+    output_format: OutputFormat = typer.Option(
+        OutputFormat.TEXT,
+        "--format",
+        "-f",
+        case_sensitive=False,
+        help=(
+            "Report format. 'text' writes diagnostics and findings to stderr "
+            "and a summary to stdout; 'json' and 'sarif' write only the report "
+            "to stdout and nothing to stderr."
+        ),
+    ),
+    fail_on: SeverityThreshold = typer.Option(
+        SeverityThreshold.LOW,
+        "--fail-on",
+        case_sensitive=False,
+        help=(
+            "Lowest finding severity that produces exit code 1; 'none' never "
+            "fails on findings. Fatal (3) and partial (4) scans are unaffected."
+        ),
+    ),
 ) -> None:
     """Discover, parse, and analyze Terraform and YAML candidate files."""
+    # In JSON and SARIF mode the report is the only output: every diagnostic,
+    # finding and summary is already in it, so no text is written to stderr.
+    text_mode = output_format is OutputFormat.TEXT
+
     result = discover(path)
-    _print_diagnostics(result)
+    if text_mode:
+        _print_diagnostics(result)
     if result.has_errors:
-        raise typer.Exit(code=3)
+        report = build_report(result, None, None, threshold=fail_on)
+        _emit_machine_report(report, output_format)
+        raise typer.Exit(code=report.exit_code)
 
     parsed = parse_files(result.files)
-    _print_parse_diagnostics(parsed)
     analysis = analyze(parsed)
-    _print_analysis(analysis)
+    report = build_report(result, parsed, analysis, threshold=fail_on)
 
+    if text_mode:
+        _print_parse_diagnostics(parsed)
+        _print_analysis(analysis)
+        _print_threshold(report)
+        _print_text_summary(result, parsed)
+    else:
+        _emit_machine_report(report, output_format)
+
+    if report.exit_code:
+        raise typer.Exit(code=report.exit_code)
+
+
+def _emit_machine_report(report: ScanReport, output_format: OutputFormat) -> None:
+    if output_format is OutputFormat.JSON:
+        typer.echo(render_json(report), nl=False)
+    elif output_format is OutputFormat.SARIF:
+        typer.echo(render_sarif(report), nl=False)
+
+
+def _print_text_summary(result: DiscoveryResult, parsed: ParseBatchResult) -> None:
     for file in result.files:
         typer.echo(f"{file.kind.value}\t{_escape_terminal_text(file.path.as_posix())}")
 
@@ -50,10 +114,18 @@ def scan(
             f"recognized {len(parsed.resources)} Kubernetes resource candidate(s); "
             f"{parsed.unrelated_yaml_count} unrelated YAML file(s)."
         )
-    if result.is_partial or parsed.is_partial:
-        raise typer.Exit(code=4)
-    if analysis.findings:
-        raise typer.Exit(code=1)
+
+
+def _print_threshold(report: ScanReport) -> None:
+    """Explain findings that do not fail the scan because of --fail-on."""
+    below = len(report.findings) - len(report.failing_findings)
+    if below:
+        typer.echo(
+            f"info[SEVERITY_THRESHOLD] {below} confirmed finding(s) below the "
+            f"--fail-on {report.threshold.value} threshold do not affect the "
+            "exit code.",
+            err=True,
+        )
 
 
 def _print_diagnostics(result: DiscoveryResult) -> None:
@@ -114,19 +186,7 @@ def _print_finding(finding: Finding) -> None:
 
 
 def _resource_reference(finding: Finding) -> str:
-    identity = finding.resource
-    if identity.address is not None:
-        return identity.address
-
-    reference = f"{identity.api_version or ''} {identity.resource_type}".strip()
-    if identity.name is not None:
-        if identity.namespace is not None:
-            reference += f" {identity.namespace}/{identity.name}"
-        else:
-            reference += f" {identity.name}"
-    elif identity.generate_name is not None:
-        reference += f" generateName={identity.generate_name}"
-    return reference
+    return resource_reference(finding.resource)
 
 
 def _escape_terminal_text(value: str) -> str:

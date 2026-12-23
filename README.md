@@ -4,7 +4,7 @@ InfraPilot is an original Python CLI intended to analyze Terraform and Kubernete
 
 ## Project status
 
-Phase 4 provides deterministic file discovery, safe Terraform HCL2 and multi-document YAML parsing, conservative Kubernetes resource candidate recognition, a normalized resource model, and six declaration-only static security rules. It does not evaluate Terraform expressions, determine effective runtime security, or produce JSON/SARIF reports.
+Phase 5 adds machine-readable JSON and SARIF 2.1.0 reports and configurable severity thresholds to the Phase 4 foundation: deterministic file discovery, safe Terraform HCL2 and multi-document YAML parsing, conservative Kubernetes resource candidate recognition, a normalized resource model, and six declaration-only static security rules. InfraPilot does not evaluate Terraform expressions or determine effective runtime security.
 
 ## Requirements and dependencies
 
@@ -63,13 +63,70 @@ Parsed 3/3 file(s); recognized 1 Kubernetes resource candidate(s); 1 unrelated Y
 
 On stdout, an empty directory emits only the discovery summary. File parsing does not change the discovered-file records or the discovery API.
 
-Diagnostics, informational static-analysis limits, confirmed security findings, and analysis summaries are written to stderr. Every nonfatal scan emits a summary, including when every count is zero:
+In the default `text` format, diagnostics, informational static-analysis limits, confirmed security findings, and analysis summaries are written to stderr. Every nonfatal text-format scan emits a summary, including when every count is zero:
 
 ```text
 info[ANALYSIS_SUMMARY] 0 normalized resource(s); 0 confirmed finding(s); 0 unevaluated check(s).
 ```
 
 Tabs, newlines, terminal escape characters, and other non-printable characters in paths, resource identities, or messages are escaped before terminal output. For example, a newline is rendered as `\n` and an escape character as `\x1b`. Findings retain deterministic source, subject, and rule-ID ordering.
+
+## Reports and severity thresholds
+
+```sh
+infrapilot scan ./infrastructure --format json > infrapilot.json
+infrapilot scan ./infrastructure --format sarif > infrapilot.sarif
+infrapilot scan ./infrastructure --fail-on high
+```
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `--format`, `-f` | `text`, `json`, `sarif` (case-insensitive) | `text` |
+| `--fail-on` | `low`, `medium`, `high`, `critical`, `none` (case-insensitive) | `low` |
+
+With `--format json` or `--format sarif`, stdout contains only the report, so it can be redirected to a file, and nothing is written to stderr: every diagnostic, finding, unevaluated check, and summary is already in the report. Only usage errors from the argument parser still appear on stderr. A report is also written for fatal input errors (exit `3`), so CI tooling always receives a parseable document. Usage errors (exit `2`) produce no report.
+
+`--fail-on` sets the lowest finding severity that produces exit code `1`. Severities are ordered `low < medium < high < critical`; `none` never fails on findings. Thresholds affect only the exit code: every confirmed finding is still printed and included in reports. In text format, when findings fall below the threshold, stderr includes `info[SEVERITY_THRESHOLD] N confirmed finding(s) below the --fail-on <level> threshold do not affect the exit code.` Thresholds never lower the fatal (`3`) or partial (`4`) exit codes.
+
+### JSON report
+
+Every key in the JSON report is `snake_case`. The report is versioned by `schema_version` (currently `1.0.0`); the version changes when keys are renamed or removed. Top-level keys:
+
+| Key | Content |
+| --- | --- |
+| `tool` | Name and installed version |
+| `scan` | Supplied root path, `status` (`complete`, `partial`, `failed`), `exit_code`, `fail_on`, `threshold_exceeded` |
+| `summary` | File, resource, finding, per-severity, failing-finding, and unevaluated-check counts |
+| `files` | Discovered files with their kind |
+| `diagnostics` | Discovery and parsing diagnostics with `stage`, code, severity, path, message, and optional document/line/column |
+| `findings` | `rule_id`, title, severity, message, remediation, subject, and resource identity (`api_version`, `generate_name`, and other identity fields) |
+| `unevaluated_checks` | Rule ID, reason, subject, and resource identity for checks that could not be determined statically |
+| `rules` | Metadata of every registered rule |
+
+Output is deterministic, indented, and ASCII-only: control characters and non-ASCII text are JSON-escaped. Paths are normalized as described in [Report paths](#report-paths). Undecodable filename bytes appear as escaped lone surrogates (for example `\udcff`), which strict UTF-8 consumers may reject.
+
+### SARIF report
+
+The SARIF output is a single-run [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log:
+
+- `$schema` is the official OASIS schema URI (`https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json`).
+- `tool.driver.rules` lists every registered rule with its title, remediation, default level, and its InfraPilot severity as the `severity` property.
+- Severity maps to SARIF levels as `critical`/`high` → `error`, `medium` → `warning`, `low` → `note`. Results also carry the original `severity` property, so `high` and `critical` remain distinguishable. No numeric `security-severity` score is emitted: the rules have no CVSS-style scoring, and inventing one would imply a precision they do not have. GitHub code scanning therefore shows these as ordinary errors, warnings, and notes rather than security-severity levels.
+- Each finding is a result with a physical location (the file) and a logical location (the resource reference). YAML document indices and subjects are result properties. No line regions are reported, because successfully parsed resources do not carry line metadata.
+- Paths inside the working directory are relative URIs with `uriBaseId` `%SRCROOT%`; see [Report paths](#report-paths). `originalUriBaseIds` is omitted, so the report does not disclose the absolute checkout location; code-scanning services resolve `%SRCROOT%` to the repository root. For uploads, run the scan from the repository root, such as `infrapilot scan . --format sarif`.
+- `partialFingerprints` is computed from the normalized path, so it is the same whether the scan was started with a relative or an absolute path.
+- `partialFingerprints` holds a line-independent SHA-256 hash (`infrapilotFinding/v1`) of the rule, source path, document, resource identity, and subject.
+- Discovery and parsing diagnostics and unevaluated checks are `toolExecutionNotifications`, not results. `executionSuccessful` is `false` only for fatal scans; partial scans are flagged with the run property `scanStatus: partial`.
+
+`tests/test_sarif_schema.py` validates findings, partial, fatal, outside-root, and undecodable-path reports against a vendored copy of the official OASIS SARIF 2.1.0 schema, pinned by SHA-256, with the development-only `jsonschema` package (tested with 4.26.0, Draft 4 validator, as the schema declares). Validation runs offline, and a negative test confirms that invalid logs are rejected. The schema is © OASIS Open and is vendored unmodified for tests only; see [`tests/schemas/NOTICE.md`](tests/schemas/NOTICE.md) for its source and terms. JSON Schema `format` keywords such as `uri` are not checked by `jsonschema` without optional extras, so URI syntax is covered by the encoding tests instead. The output has not been uploaded to a code-scanning service.
+
+Reports follow the same confidentiality rules as terminal output: they contain no source excerpts, configuration bodies, raw security-relevant values, mapping key values, or unresolved expressions. Regression tests check that synthetic secret values, annotation keys and values, environment values, and text on a failed YAML line appear in no format's output.
+
+### Report paths
+
+JSON and SARIF reports write every path relative to the current working directory (the source root) when it lies inside it, including absolute input such as `$PWD/infra`. Normalization is lexical: `./infra/../main.tf` becomes `main.tf`, no symlinks are resolved, and the filesystem is not accessed again. Discovery already rejects symlinked input components. Paths outside the working directory, including `..` escapes, are written as absolute paths in JSON and as absolute `file://` URIs without `uriBaseId` in SARIF, so they never resolve against the repository root. Those absolute paths can reveal local directory names; scan from the repository root to avoid them.
+
+SARIF URIs percent-encode every byte except unreserved characters and `/`: a space becomes `%20`, `#` becomes `%23`, `:` becomes `%3A`, `%` becomes `%25`, non-ASCII names are encoded as UTF-8 (`café.tf` → `caf%C3%A9.tf`), and undecodable filename bytes are encoded as their original bytes (`%FF`). Text output keeps paths as supplied.
 
 ## Supported files
 
@@ -207,25 +264,25 @@ CLI output, diagnostics, and findings contain only paths, stable codes or rule I
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Complete discovery and parsing without warnings or confirmed findings, including zero supported files or valid unrelated/empty YAML |
-| `1` | Complete discovery and parsing with at least one confirmed security finding |
+| `0` | Complete discovery and parsing without warnings or findings at or above the `--fail-on` threshold, including zero supported files or valid unrelated/empty YAML |
+| `1` | Complete discovery and parsing with at least one confirmed finding at or above the `--fail-on` threshold (default `low`) |
 | `2` | CLI usage error, such as a missing path or unknown option |
 | `3` | Fatal input/discovery error; parsing and analysis are not attempted |
 | `4` | Partial scan caused by recoverable discovery, file parsing, resource-limit, or candidate-validation warnings; takes precedence over `1` while preserving findings |
 
 Informational unevaluated rule checks do not independently trigger exit `4`. Exit `0` means no confirmed findings in the successfully analyzed configuration, not that the configuration is secure or fully evaluable.
 
-## Phase 4 boundaries
+## Scan boundaries
 
-Scans perform no network requests, subprocess execution, Terraform or kubectl commands, expression evaluation, runtime or effective-security analysis, automatic fixes, AI integration, JSON/SARIF reporting, or file modifications.
+Scans perform no network requests, subprocess execution, Terraform or kubectl commands, expression evaluation, runtime or effective-security analysis, automatic fixes, AI integration, or file modifications. Reports are written only to stdout; InfraPilot does not create report files itself.
 
 ## Roadmap
 
 1. **Bootstrap — completed:** package layout, Typer CLI, pytest, Ruff, and repository setup.
 2. **Discovery and classification — completed:** recursive discovery, exclusions, symlink checks, structured diagnostics, and deterministic output.
 3. **Safe parsing and semantic recognition — completed:** Terraform HCL2 parsing, restricted multi-document YAML, resource limits, and conservative Kubernetes candidate recognition.
-4. **Normalized model and rule engine — current:** stable resource representations, rule interfaces, severities, source-backed references, six initial security checks, and security-finding exit behavior.
-5. **Reporting and CI integration:** JSON/SARIF output and severity thresholds.
+4. **Normalized model and rule engine — completed:** stable resource representations, rule interfaces, severities, source-backed references, six initial security checks, and security-finding exit behavior.
+5. **Reporting and CI integration — current:** JSON/SARIF output and severity thresholds.
 6. **Hardening and release readiness:** larger fixtures, additional resource limits, Python version matrices, packaging, and release automation.
 
 ## Quality checks
