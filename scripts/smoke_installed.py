@@ -14,6 +14,7 @@ expected results here, not failures of this script.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,18 @@ LATEST_POD = (
     "      resources:\n"
     "        limits: {cpu: 500m, memory: 256Mi}\n"
 )
+
+
+# ECMA-48 CSI sequences (colors, styles) and OSC sequences (hyperlinks). Rich
+# help output is styled when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set,
+# and styling can split a token such as "--format" into separate segments.
+# Kept in sync with tests/clitext.py; this script must not import from tests.
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def strip_ansi(text: str) -> str:
+    """Return ``text`` without ANSI escape sequences."""
+    return _ANSI_ESCAPE.sub("", text)
 
 
 class SmokeFailure(Exception):
@@ -134,10 +147,11 @@ def expect_exit(result: subprocess.CompletedProcess[str], code: int, label: str)
 def run_cases(cli: Path, work: Path, out: Path) -> None:
     result = scan(cli, work, "--help")
     expect_exit(result, 0, "--help")
-    check("scan" in result.stdout, "--help does not list the scan command")
+    check("scan" in strip_ansi(result.stdout), "--help does not list the scan command")
     result = scan(cli, work, "scan", "--help")
     expect_exit(result, 0, "scan --help")
-    check("--fail-on" in result.stdout and "--format" in result.stdout, "options")
+    help_text = strip_ansi(result.stdout)
+    check("--fail-on" in help_text and "--format" in help_text, "options")
 
     result = scan(cli, work, "scan", "safe")
     expect_exit(result, 0, "safe scan")

@@ -328,3 +328,15 @@ def test_notice_reproduces_the_full_oasis_notices() -> None:
         validate_sarif.SCHEMA_SHA256,
     ):
         assert passage in notice
+
+
+def test_smoke_script_strips_ansi_like_the_test_helper() -> None:
+    from clitext import _ANSI_ESCAPE, strip_ansi
+
+    smoke = _load_script("smoke_installed")
+    styled = "\x1b[1;36m-\x1b[0m\x1b[1;36m-fail\x1b[0m\x1b[1;36m-on\x1b[0m"
+
+    assert smoke._ANSI_ESCAPE.pattern == _ANSI_ESCAPE.pattern
+    assert "--fail-on" not in styled
+    assert smoke.strip_ansi(styled) == strip_ansi(styled) == "--fail-on"
+    assert "--format" not in smoke.strip_ansi(styled)
