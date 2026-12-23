@@ -4,7 +4,7 @@ InfraPilot is an original Python CLI intended to analyze Terraform and Kubernete
 
 ## Project status
 
-Phase 3 provides deterministic file discovery, safe Terraform HCL2 and multi-document YAML parsing, and conservative Kubernetes resource candidate recognition. It does not apply security rules, normalize resources for analysis, or produce JSON/SARIF reports.
+Phase 4 provides deterministic file discovery, safe Terraform HCL2 and multi-document YAML parsing, conservative Kubernetes resource candidate recognition, a normalized resource model, and six declaration-only static security rules. It does not evaluate Terraform expressions, determine effective runtime security, or produce JSON/SARIF reports.
 
 ## Requirements and dependencies
 
@@ -61,9 +61,15 @@ Discovered 3 supported file(s).
 Parsed 3/3 file(s); recognized 1 Kubernetes resource candidate(s); 1 unrelated YAML file(s).
 ```
 
-An empty directory emits only the discovery summary. File parsing does not change the discovered-file records or the discovery API.
+On stdout, an empty directory emits only the discovery summary. File parsing does not change the discovered-file records or the discovery API.
 
-Diagnostics are written to stderr. Tabs, newlines, terminal escape characters, and other non-printable characters in paths or diagnostic messages are escaped before terminal output. For example, a newline is rendered as `\n` and an escape character as `\x1b`.
+Diagnostics, informational static-analysis limits, confirmed security findings, and analysis summaries are written to stderr. Every nonfatal scan emits a summary, including when every count is zero:
+
+```text
+info[ANALYSIS_SUMMARY] 0 normalized resource(s); 0 confirmed finding(s); 0 unevaluated check(s).
+```
+
+Tabs, newlines, terminal escape characters, and other non-printable characters in paths, resource identities, or messages are escaped before terminal output. For example, a newline is rendered as `\n` and an escape character as `\x1b`. Findings retain deterministic source, subject, and rule-ID ordering.
 
 ## Supported files
 
@@ -124,7 +130,28 @@ A recognized candidate must have:
 
 `metadata`, `metadata.name`, and `spec` are not required for recognition. There is no API-version or kind allowlist, so custom resources remain representable. Documents containing only one discriminator are conservatively treated as unrelated YAML and do not produce Kubernetes validation warnings. This policy avoids false classification but may not identify some incomplete Kubernetes manifests.
 
-A document with both discriminators that fails candidate validation produces `INVALID_KUBERNETES_RESOURCE`. Other valid documents in the same syntactically valid YAML stream are retained. `kind: List` is recognized as one candidate; nested `items` are not expanded in Phase 3.
+A document with both discriminators that fails candidate validation produces `INVALID_KUBERNETES_RESOURCE`. Other valid documents in the same syntactically valid YAML stream are retained. `kind: List` is recognized as one candidate; nested `items` are not expanded.
+
+## Normalized static analysis
+
+The analysis layer normalizes top-level Terraform `resource` blocks and recognized Kubernetes candidates without changing parsing results. Resource references retain source paths, original YAML document indices, Terraform base addresses where available, and deterministic nested subject paths. Terraform `count` and `for_each` instances are not expanded, and source line/column locations are not available for successfully parsed resources.
+
+Rules are registered explicitly under stable IDs and executed without file, network, subprocess, cloud, or cluster access. A finding is emitted only for a confirmed concrete declaration. Missing, concrete, and unresolved values are distinct: unresolved Terraform expressions and unsupported or dynamic shapes produce informational `STATIC_ANALYSIS_LIMIT` results rather than findings. The deterministic `ANALYSIS_SUMMARY` reports the number of normalized resources, confirmed findings, and unevaluated checks. Unevaluated checks do not independently make discovery or parsing partial and do not change the exit code. A clean exit is not proof that every security-relevant value was statically evaluable.
+
+| Rule | Confirmed declaration | Severity |
+| --- | --- | --- |
+| `K8S-001` | A supported regular or init container sets `securityContext.privileged: true` | High |
+| `K8S-002` | A supported regular or init container does not declare both CPU and memory entries under `resources.limits` | Medium |
+| `K8S-003` | An `apps/v1` Deployment regular container does not declare `readinessProbe` | Medium |
+| `K8S-004` | A supported regular or init container image has an explicit lowercase `latest` tag and is not digest-pinned | Medium |
+| `TF-001` | Supported AWS security-group ingress explicitly allows SSH from unrestricted IPv4 or IPv6 CIDRs | High |
+| `TF-002` | `aws_s3_bucket` or `aws_s3_bucket_acl` explicitly sets `acl` to `public-read` or `public-read-write` | High |
+
+Kubernetes pod-spec traversal supports `v1` Pod and ReplicationController, `apps/v1` Deployment, StatefulSet, DaemonSet, and ReplicaSet, and `batch/v1` Job and CronJob. For supported workloads, a missing, empty, null, or malformed required `containers` list is unevaluated rather than compliant. `initContainers` remains optional: missing and empty lists are accepted, while malformed present lists are unevaluated. Legacy API versions, ephemeral containers, custom-resource pod semantics, templating, admission behavior, and `kind: List` item expansion are not inferred. Missing limits and probes describe declared configuration; LimitRanges, admission mutation, sidecar conventions, and runtime behavior are not evaluated. K8S-004 does not flag an omitted tag or resolve images through a registry.
+
+TF-001 supports inline `aws_security_group` ingress blocks, `aws_security_group_rule`, and `aws_vpc_security_group_ingress_rule`. It checks concrete TCP port ranges containing 22 or all-protocol rules, and literal unrestricted CIDRs. TCP ports must be within 0–65535 and form a valid ascending range. CIDRs are parsed with strict host-bit validation and must match the field's address family; malformed CIDRs, family mismatches, and invalid port ranges are unevaluated rather than normalized into findings. Dynamic blocks and unresolved expressions remain unevaluated. TF-002 covers only anonymous-public canned ACLs; grant-based `access_control_policy`, `authenticated-read`, bucket policies, ownership controls, and public-access-block effects are outside this rule. No rule claims declared configuration is effective runtime exposure.
+
+Finding messages and remediation are static. Raw image values, CIDR values, ACL values, expressions, configuration bodies, and source excerpts are not included in findings.
 
 ## Directory traversal
 
@@ -174,29 +201,31 @@ InfraPilot does not change permissions or modify scanned files.
 
 ### Diagnostic confidentiality
 
-CLI output and diagnostics contain only paths, stable codes, static messages, counts, and optional numeric source locations. They never intentionally include source excerpts, configuration bodies, secret values, mapping key values, or raw parser exception messages. Structured parsing results retain parsed bodies for future analysis, but the Phase 3 CLI does not print them.
+CLI output, diagnostics, and findings contain only paths, stable codes or rule IDs, canonical resource identities, nested subject paths, static messages, remediation, counts, and optional numeric source locations. They never intentionally include source excerpts, configuration bodies, secret values, raw security-relevant field values, mapping key values, or raw parser exception messages. Structured parsing and analysis results retain the information needed for analysis, but the CLI does not print parsed bodies or unresolved expressions.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Complete discovery and parsing without warnings, including zero supported files or valid unrelated/empty YAML |
-| `1` | Reserved for future security findings; not emitted by Phase 3 |
+| `0` | Complete discovery and parsing without warnings or confirmed findings, including zero supported files or valid unrelated/empty YAML |
+| `1` | Complete discovery and parsing with at least one confirmed security finding |
 | `2` | CLI usage error, such as a missing path or unknown option |
-| `3` | Fatal input/discovery error; parsing is not attempted |
-| `4` | Partial scan caused by recoverable discovery, file parsing, resource-limit, or candidate-validation warnings |
+| `3` | Fatal input/discovery error; parsing and analysis are not attempted |
+| `4` | Partial scan caused by recoverable discovery, file parsing, resource-limit, or candidate-validation warnings; takes precedence over `1` while preserving findings |
 
-## Phase 3 boundaries
+Informational unevaluated rule checks do not independently trigger exit `4`. Exit `0` means no confirmed findings in the successfully analyzed configuration, not that the configuration is secure or fully evaluable.
 
-Scans perform no network requests, subprocess execution, Terraform or kubectl commands, security analysis, automatic fixes, AI integration, JSON/SARIF reporting, or file modifications.
+## Phase 4 boundaries
+
+Scans perform no network requests, subprocess execution, Terraform or kubectl commands, expression evaluation, runtime or effective-security analysis, automatic fixes, AI integration, JSON/SARIF reporting, or file modifications.
 
 ## Roadmap
 
 1. **Bootstrap — completed:** package layout, Typer CLI, pytest, Ruff, and repository setup.
 2. **Discovery and classification — completed:** recursive discovery, exclusions, symlink checks, structured diagnostics, and deterministic output.
-3. **Safe parsing and semantic recognition — current:** Terraform HCL2 parsing, restricted multi-document YAML, resource limits, and conservative Kubernetes candidate recognition.
-4. **Normalized model and rule engine:** stable resource representations, rule interfaces, severities, source locations, and initial security checks.
-5. **Reporting and CI integration:** JSON/SARIF output, security-finding exit behavior, and severity thresholds.
+3. **Safe parsing and semantic recognition — completed:** Terraform HCL2 parsing, restricted multi-document YAML, resource limits, and conservative Kubernetes candidate recognition.
+4. **Normalized model and rule engine — current:** stable resource representations, rule interfaces, severities, source-backed references, six initial security checks, and security-finding exit behavior.
+5. **Reporting and CI integration:** JSON/SARIF output and severity thresholds.
 6. **Hardening and release readiness:** larger fixtures, additional resource limits, Python version matrices, packaging, and release automation.
 
 ## Quality checks

@@ -18,6 +18,13 @@ def _touch(path: Path) -> Path:
     return path
 
 
+def _analysis_summary(resources: int, findings: int, unevaluated: int) -> str:
+    return (
+        f"info[ANALYSIS_SUMMARY] {resources} normalized resource(s); "
+        f"{findings} confirmed finding(s); {unevaluated} unevaluated check(s).\n"
+    )
+
+
 def test_root_help_lists_scan_command() -> None:
     result = runner.invoke(app, ["--help"])
 
@@ -54,7 +61,7 @@ def test_scan_explicit_file(tmp_path: Path) -> None:
         "Parsed 1/1 file(s); recognized 0 Kubernetes resource candidate(s); "
         "0 unrelated YAML file(s).\n"
     )
-    assert result.stderr == ""
+    assert result.stderr == _analysis_summary(0, 0, 0)
 
 
 def test_scan_directory_output_is_sorted(tmp_path: Path) -> None:
@@ -81,7 +88,7 @@ def test_scan_empty_directory_succeeds(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert result.stdout == "Discovered 0 supported file(s).\n"
-    assert result.stderr == ""
+    assert result.stderr == _analysis_summary(0, 0, 0)
 
 
 def test_scan_explicit_unsupported_file_is_fatal(tmp_path: Path) -> None:
@@ -103,6 +110,7 @@ def test_scan_missing_path_is_fatal(tmp_path: Path) -> None:
     assert result.exit_code == 3
     assert result.stdout == ""
     assert "error[PATH_NOT_FOUND]" in result.stderr
+    assert "ANALYSIS_SUMMARY" not in result.stderr
 
 
 def test_scan_explicit_symlink_is_fatal(tmp_path: Path) -> None:
@@ -200,6 +208,20 @@ def test_scan_parses_kubernetes_and_unrelated_yaml_without_printing_values(
         "kind: Deployment\n"
         "metadata:\n"
         "  name: synthetic-web\n"
+        "spec:\n"
+        "  template:\n"
+        "    spec:\n"
+        "      containers:\n"
+        "        - name: web\n"
+        "          image: nginx:stable\n"
+        "          resources:\n"
+        "            limits:\n"
+        "              cpu: 500m\n"
+        "              memory: 512Mi\n"
+        "          readinessProbe:\n"
+        "            httpGet:\n"
+        "              path: /ready\n"
+        "              port: 8080\n"
         "data:\n"
         "  password: synthetic-cli-sensitive-value\n"
         "---\n"
@@ -213,7 +235,7 @@ def test_scan_parses_kubernetes_and_unrelated_yaml_without_printing_values(
     result = runner.invoke(app, ["scan", str(tmp_path)])
 
     assert result.exit_code == 0
-    assert result.stderr == ""
+    assert result.stderr == _analysis_summary(2, 0, 0)
     assert f"yaml-candidate\t{manifest.as_posix()}\n" in result.stdout
     assert f"yaml-candidate\t{unrelated.as_posix()}\n" in result.stdout
     assert (
@@ -285,7 +307,7 @@ def test_scan_single_kubernetes_discriminator_is_not_a_warning(tmp_path: Path) -
     result = runner.invoke(app, ["scan", str(path)])
 
     assert result.exit_code == 0
-    assert result.stderr == ""
+    assert result.stderr == _analysis_summary(0, 0, 0)
     assert "INVALID_KUBERNETES_RESOURCE" not in result.stderr
     assert "1 unrelated YAML file(s)" in result.stdout
 
@@ -351,3 +373,163 @@ def test_scan_prohibited_yaml_character_processes_valid_sibling_without_tracebac
     assert "password" not in result.stdout
     assert "password" not in result.stderr
     assert "unacceptable character" not in result.stderr
+
+
+def test_scan_findings_exit_one_in_deterministic_order(tmp_path: Path) -> None:
+    path = tmp_path / "deployment.yaml"
+    sensitive_image = "registry.invalid/synthetic-sensitive-image:latest"
+    path.write_text(
+        "apiVersion: apps/v1\n"
+        "kind: Deployment\n"
+        "metadata:\n"
+        "  name: synthetic-web\n"
+        "  namespace: testing\n"
+        "spec:\n"
+        "  template:\n"
+        "    spec:\n"
+        "      containers:\n"
+        "        - name: web\n"
+        f"          image: {sensitive_image}\n"
+        "          securityContext:\n"
+        "            privileged: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 1
+    assert result.stderr.endswith(_analysis_summary(1, 4, 0))
+    positions = [
+        result.stderr.index(f"[{rule_id}]")
+        for rule_id in ("K8S-001", "K8S-002", "K8S-003", "K8S-004")
+    ]
+    assert positions == sorted(positions)
+    assert "apps/v1 Deployment testing/synthetic-web" in result.stderr
+    assert "Subject: spec.template.spec.containers[0]" in result.stderr
+    assert "Remediation:" in result.stderr
+    assert sensitive_image not in result.stdout
+    assert sensitive_image not in result.stderr
+    assert "synthetic-sensitive-image" not in result.stderr
+
+
+def test_scan_unresolved_values_are_informational_not_findings(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "main.tf"
+    path.write_text(
+        'variable "acl" { default = "public-read" }\n'
+        'resource "aws_s3_bucket" "logs" { acl = var.acl }\n',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 0
+    assert "info[STATIC_ANALYSIS_LIMIT] 1 rule evaluation(s)" in result.stderr
+    assert result.stderr.endswith(_analysis_summary(1, 0, 1))
+    assert "[TF-002]" not in result.stderr
+    assert "var.acl" not in result.stderr
+
+
+def test_scan_preserves_findings_when_another_file_fails_parsing(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "a.yaml").write_text(
+        "apiVersion: v1\n"
+        "kind: Pod\n"
+        "metadata:\n"
+        "  name: synthetic\n"
+        "spec:\n"
+        "  containers:\n"
+        "    - name: app\n"
+        "      image: nginx:stable\n"
+        "      securityContext:\n"
+        "        privileged: true\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "b.yaml").write_text("broken: [\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == 4
+    assert "warning[INVALID_YAML]" in result.stderr
+    assert "[K8S-001]" in result.stderr
+    assert "[K8S-002]" in result.stderr
+    assert result.stderr.endswith(_analysis_summary(1, 2, 0))
+    assert "Parsed 1/2 file(s)" in result.stdout
+
+
+def test_scan_analyzes_valid_sibling_of_invalid_kubernetes_candidate(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "mixed.yaml"
+    path.write_text(
+        "apiVersion: v1\n"
+        "kind: ConfigMap\n"
+        "metadata: []\n"
+        "---\n"
+        "apiVersion: v1\n"
+        "kind: Pod\n"
+        "metadata:\n"
+        "  name: synthetic\n"
+        "spec:\n"
+        "  containers:\n"
+        "    - name: app\n"
+        "      image: nginx:stable\n"
+        "      resources:\n"
+        "        limits:\n"
+        "          cpu: 1\n"
+        "          memory: 1Gi\n"
+        "      securityContext:\n"
+        "        privileged: true\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 4
+    assert "warning[INVALID_KUBERNETES_RESOURCE]" in result.stderr
+    assert "[K8S-001]" in result.stderr
+    assert "(document 2)" in result.stderr
+    assert "Parsed 1/1 file(s)" in result.stdout
+
+
+def test_scan_partial_discovery_takes_precedence_over_findings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _touch(tmp_path / "main.tf")
+    path.write_text(
+        'resource "aws_s3_bucket" "logs" { acl = "public-read" }',
+        encoding="utf-8",
+    )
+    blocked = tmp_path / "blocked"
+    _touch(blocked / "hidden.yaml")
+    original_scandir = os.scandir
+
+    def deny_blocked(path: Path) -> object:
+        if Path(path) == blocked:
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", deny_blocked)
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == 4
+    assert "warning[PERMISSION_DENIED]" in result.stderr
+    assert "[TF-002]" in result.stderr
+    assert "discovery incomplete" in result.stdout
+
+
+def test_scan_escapes_finding_paths_and_omits_acl_value(tmp_path: Path) -> None:
+    path = tmp_path / "finding\n\x1b.tf"
+    path.write_text(
+        'resource "aws_s3_bucket" "logs" { acl = "public-read" }',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["scan", str(path)])
+
+    assert result.exit_code == 1
+    assert "finding\\n\\x1b.tf" in result.stderr
+    assert "finding\n\x1b.tf" not in result.stderr
+    assert "public-read" not in result.stderr
