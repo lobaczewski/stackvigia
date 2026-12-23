@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from clitext import strip_ansi
 from infrapilot.cli import app
 
 runner = CliRunner()
@@ -34,10 +35,11 @@ def _fixture(root: Path) -> Path:
 
 def test_scan_help_documents_reporting_options() -> None:
     result = runner.invoke(app, ["scan", "--help"])
+    output = strip_ansi(result.output)
 
     assert result.exit_code == 0
-    assert "--format" in result.output
-    assert "--fail-on" in result.output
+    assert "--format" in output
+    assert "--fail-on" in output
 
 
 @pytest.mark.parametrize(

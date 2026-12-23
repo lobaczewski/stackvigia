@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from clitext import strip_ansi
 from infrapilot.cli import app
 
 runner = CliRunner()
@@ -34,12 +35,13 @@ def test_root_help_lists_scan_command() -> None:
 
 def test_scan_help() -> None:
     result = runner.invoke(app, ["scan", "--help"])
+    output = strip_ansi(result.output)
 
     assert result.exit_code == 0
-    assert "Usage:" in result.output
-    assert "PATH" in result.output
-    assert "--help" in result.output
-    assert "not implemented yet" not in result.output
+    assert "Usage:" in output
+    assert "PATH" in output
+    assert "--help" in output
+    assert "not implemented yet" not in output
 
 
 @pytest.mark.parametrize("arguments", [["scan"], ["scan", "--unknown"]])
