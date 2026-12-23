@@ -1,0 +1,21 @@
+# Synthetic InfraPilot demo input. Inert scanner input, not deployment material.
+# Expected: K8S-001 (high), K8S-002, K8S-003 and K8S-004 (medium).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-web
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: demo-web
+  template:
+    metadata:
+      labels:
+        app: demo-web
+    spec:
+      containers:
+        - name: web
+          image: registry.example.invalid/demo/web:latest
+          securityContext:
+            privileged: true

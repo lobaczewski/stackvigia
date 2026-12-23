@@ -29,6 +29,22 @@ SCRIPTS = (
     "scripts/smoke_installed.py",
     "scripts/validate_sarif.py",
 )
+# Demo documentation and synthetic example inputs shipped in the sdist (never
+# in the wheel). Exact paths only: any other file under docs/ or examples/ is
+# rejected. Keep in sync with [tool.hatch.build.targets.sdist] in pyproject.toml.
+DEMO_FILES = (
+    "docs/DEMO.md",
+    "docs/QUICKSTART.pt-BR.md",
+    "docs/RULES.md",
+    "examples/README.md",
+    "examples/clean/deployment.yaml",
+    "examples/clean/main.tf",
+    "examples/findings/deployment.yaml",
+    "examples/findings/main.tf",
+    "examples/partial/broken.yaml",
+    "examples/partial/main.tf",
+    "examples/unresolved/main.tf",
+)
 
 # Rejected anywhere in either archive (matched against every path component
 # or the full member path, case-insensitively).
@@ -83,6 +99,7 @@ SDIST_ALLOWED = (
     SCHEMA,
     NOTICE,
     *SCRIPTS,
+    *DEMO_FILES,
 )
 
 
@@ -271,6 +288,7 @@ def check_sdist(path: Path, project: Project) -> list[str]:
         SCHEMA,
         NOTICE,
         *SCRIPTS,
+        *DEMO_FILES,
         *(f"src/{name}" for name in project.package_files),
         *project.test_files,
     }

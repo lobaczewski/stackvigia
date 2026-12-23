@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import tarfile
+import tomllib
 import zipfile
 from pathlib import Path
 from types import ModuleType
@@ -83,6 +84,7 @@ def _sdist_members() -> dict[str, bytes]:
         check_dist.SCHEMA,
         check_dist.NOTICE,
         *check_dist.SCRIPTS,
+        *check_dist.DEMO_FILES,
         *(f"src/{name}" for name in PROJECT.package_files),
         *PROJECT.test_files,
         *(
@@ -142,6 +144,9 @@ def test_project_metadata_comes_from_pyproject() -> None:
         (".venv/lib/site.py", "forbidden component"),
         ("tests/test_cli.py", "unexpected member"),
         ("schemas/sarif-schema-2.1.0.json", "unexpected member"),
+        ("docs/DEMO.md", "unexpected member"),
+        ("examples/findings/main.tf", "unexpected member"),
+        ("infrapilot/examples/main.tf", "unexpected package files"),
         ("../escape.py", "parent-directory component"),
         ("/etc/synthetic", "absolute path"),
         ("infrapilot\\win.py", "backslash"),
@@ -198,6 +203,10 @@ def test_wheel_rejects_symlink_member(tmp_path: Path) -> None:
         ("credentials.json", "forbidden component"),
         ("tests/fixtures/synthetic.pem", "forbidden component"),
         ("docs/extra.md", "unexpected member"),
+        ("docs/DEMO.pt-BR.md", "unexpected member"),
+        ("examples/notes.md", "unexpected member"),
+        ("examples/findings/extra.tf", "unexpected member"),
+        ("examples/secrets/main.tf", "unexpected member"),
         ("tests/sub/test_hidden.py", "unexpected member"),
         ("src/infrapilot/injected.py", "unexpected member"),
     ],
@@ -340,3 +349,39 @@ def test_smoke_script_strips_ansi_like_the_test_helper() -> None:
     assert "--fail-on" not in styled
     assert smoke.strip_ansi(styled) == strip_ansi(styled) == "--fail-on"
     assert "--format" not in smoke.strip_ansi(styled)
+
+
+@pytest.mark.parametrize(
+    "required",
+    ["docs/DEMO.md", "docs/QUICKSTART.pt-BR.md", "examples/findings/main.tf"],
+)
+def test_sdist_requires_demo_documents_and_examples(
+    tmp_path: Path, required: str
+) -> None:
+    errors = check_dist.check_sdist(_sdist(tmp_path, drop={required}), PROJECT)
+    assert any("missing required files" in e and required in e for e in errors), errors
+
+
+def test_sdist_rejects_a_modified_example(tmp_path: Path) -> None:
+    errors = check_dist.check_sdist(
+        _sdist(tmp_path, replace={"examples/clean/main.tf": b"changed"}), PROJECT
+    )
+    assert any("examples/clean/main.tf" in e and "differs" in e for e in errors), errors
+
+
+def test_demo_file_list_matches_checkout_and_pyproject() -> None:
+    on_disk = {
+        path.relative_to(ROOT).as_posix()
+        for directory in ("docs", "examples")
+        for path in (ROOT / directory).rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+    assert set(check_dist.DEMO_FILES) == on_disk
+    assert len(check_dist.DEMO_FILES) == len(set(check_dist.DEMO_FILES))
+
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    only_include = pyproject["tool"]["hatch"]["build"]["targets"]["sdist"][
+        "only-include"
+    ]
+    listed = [entry for entry in only_include if entry.startswith(("docs", "examples"))]
+    assert sorted(listed) == sorted(check_dist.DEMO_FILES)

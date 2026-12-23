@@ -1,0 +1,6 @@
+# Synthetic InfraPilot demo input. Deliberately malformed YAML (unclosed flow
+# sequence) so that the scan is partial and exits with status 4.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: [demo-settings

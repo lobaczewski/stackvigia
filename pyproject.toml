@@ -40,6 +40,19 @@ only-include = [
     "scripts/check_dist.py",
     "scripts/smoke_installed.py",
     "scripts/validate_sarif.py",
+    # Demo documentation and synthetic examples, listed file by file. Keep in
+    # sync with DEMO_FILES in scripts/check_dist.py.
+    "docs/DEMO.md",
+    "docs/QUICKSTART.pt-BR.md",
+    "docs/RULES.md",
+    "examples/README.md",
+    "examples/clean/deployment.yaml",
+    "examples/clean/main.tf",
+    "examples/findings/deployment.yaml",
+    "examples/findings/main.tf",
+    "examples/partial/broken.yaml",
+    "examples/partial/main.tf",
+    "examples/unresolved/main.tf",
     "README.md",
     "pyproject.toml",
 ]

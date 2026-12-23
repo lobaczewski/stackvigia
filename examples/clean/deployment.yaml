@@ -1,0 +1,29 @@
+# Synthetic InfraPilot demo input. Inert scanner input, not deployment material.
+# Expected: no confirmed findings.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-web
+  namespace: demo
+spec:
+  selector:
+    matchLabels:
+      app: demo-web
+  template:
+    metadata:
+      labels:
+        app: demo-web
+    spec:
+      containers:
+        - name: web
+          image: registry.example.invalid/demo/web:1.4.2
+          securityContext:
+            privileged: false
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi

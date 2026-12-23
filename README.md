@@ -1,12 +1,80 @@
 # InfraPilot
 
-InfraPilot is an original Python CLI intended to analyze Terraform and Kubernetes configuration files.
+InfraPilot is a command-line scanner that reads Terraform and Kubernetes configuration files and reports explicitly declared security and reliability problems, such as SSH open to the internet, a public S3 ACL, or a privileged container. It is an independent, original Python project.
+
+- **Problem:** risky settings in infrastructure code are easy to miss in review. InfraPilot flags a small set of them before anything is applied, with no cloud credentials, cluster access or network connection.
+- **Intended users:** platform, DevOps and security engineers, and reviewers who want a fast, deterministic check on Terraform and Kubernetes files, locally or in CI.
+- **Output:** human-readable text, JSON, or SARIF 2.1.0, with exit statuses designed for CI and a configurable severity threshold.
+
+InfraPilot inspects **declared configuration only**. It does not evaluate Terraform variables or modules, inspect running infrastructure, model effective permissions or network exposure, or map results to a compliance framework. Exit `0` means no confirmed finding at or above the selected threshold, not that the configuration is secure.
 
 ## Project status
 
-Phase 5 adds machine-readable JSON and SARIF 2.1.0 reports and configurable severity thresholds to the Phase 4 foundation: deterministic file discovery, safe Terraform HCL2 and multi-document YAML parsing, conservative Kubernetes resource candidate recognition, a normalized resource model, and six declaration-only static security rules. InfraPilot does not evaluate Terraform expressions or determine effective runtime security.
+Version 0.1.0, private repository, no project license yet, and not published on PyPI. Six rules (three high, three medium) cover Terraform on AWS and Kubernetes workloads. The wheel and sdist build and install cleanly, and the [CI workflow](#continuous-integration) tests Python 3.11–3.14. See the [roadmap](#roadmap) for what each phase delivered.
 
-Version 0.1.0 can be built as a wheel and an sdist and installed cleanly. A GitHub Actions workflow tests it across Python 3.11–3.14. Nothing is published, and the repository has no project license. See [Continuous integration](#continuous-integration).
+## Quick start
+
+InfraPilot is not published on PyPI by this project. Do not run `pip install infrapilot`: it may fail or, if an unrelated third-party package with that name exists, install something else. Install it from a checkout of this repository, or from an unpacked sdist, with Python 3.11 or newer:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --editable ".[dev]"
+infrapilot scan examples/clean        # exit 0: no confirmed findings
+infrapilot scan examples/findings     # exit 1: six findings, one per rule
+```
+
+To install a built wheel instead of an editable checkout, use the development environment above to build it outside the checkout and install it into a fresh environment:
+
+```sh
+DIST="$(mktemp -d)"
+python -m build --wheel --outdir "$DIST" .
+python3 -m venv "$DIST/venv"
+"$DIST/venv/bin/python" -m pip install "$DIST"/infrapilot-*.whl
+"$DIST/venv/bin/infrapilot" --help
+```
+
+Exit statuses `1` and `4` are expected scan results, not command failures; scripts should check the status explicitly.
+
+- [Five-minute demo](docs/DEMO.md): every command with its observed output and exit status.
+- [Rule reference](docs/RULES.md): what each rule checks, and its known false positives and false negatives.
+- [Examples](examples/README.md): the synthetic, inert input files the demo uses.
+- [Guia rápido em português](docs/QUICKSTART.pt-BR.md): a short Brazilian Portuguese quick start.
+
+## How it works
+
+Every stage is local and deterministic, and no stage runs Terraform, kubectl, subprocesses or network calls.
+
+```mermaid
+flowchart LR
+    CLI["cli.py<br/>arguments, exit status"] --> D["discovery.py<br/>find .tf / .yaml / .yml"]
+    D --> P["parsing/<br/>HCL2 and safe YAML,<br/>Kubernetes candidates"]
+    P --> N["analysis/normalization.py<br/>normalized resources"]
+    N --> E["analysis/engine.py<br/>+ analysis/rules/<br/>six registered rules"]
+    E --> R["reporting/<br/>text, JSON, SARIF,<br/>thresholds"]
+    R --> O["stdout / stderr<br/>exit status 0-4"]
+```
+
+The pipeline keeps three kinds of result apart:
+
+| Result | Produced by | Effect on exit status |
+| --- | --- | --- |
+| **Diagnostic** (for example `PATH_NOT_FOUND`, `INVALID_YAML`) | Discovery and parsing | Fatal input errors exit `3`; recoverable file problems make the scan partial and exit `4` |
+| **Unevaluated check** (`STATIC_ANALYSIS_LIMIT`) | Rules, when a value is an unresolved expression or an unsupported shape | None; informational only |
+| **Finding** | Rules, when a concrete declaration matches | Exit `1` if at or above `--fail-on`, unless the scan is partial (`4`) |
+
+## Rules
+
+| Rule | Severity | Confirmed declaration |
+| --- | --- | --- |
+| `TF-001` | high | AWS security-group ingress allows SSH from `0.0.0.0/0` or `::/0` |
+| `TF-002` | high | `aws_s3_bucket` or `aws_s3_bucket_acl` sets `acl` to `public-read` or `public-read-write` |
+| `K8S-001` | high | A container sets `securityContext.privileged: true` |
+| `K8S-002` | medium | A container does not declare both CPU and memory limits |
+| `K8S-003` | medium | An `apps/v1` Deployment application container has no `readinessProbe` |
+| `K8S-004` | medium | A container image uses the explicit tag `:latest` |
+
+The [rule reference](docs/RULES.md) lists each rule's exact scope, what makes a check unevaluated, and known false positives and false negatives. [Normalized static analysis](#normalized-static-analysis) below has the detailed matching rules.
 
 ## Requirements and dependencies
 
@@ -28,8 +96,10 @@ Parser dependency ranges are bounded in `pyproject.toml`. The exact versions use
 
 `requires-python` is `>=3.11`, and the CI workflow tests Python 3.11, 3.12, 3.13, and 3.14. Intended support is not the same as verified support:
 
-- **Verified locally:** CPython 3.14.4 on Linux. The full test suite, Ruff, `pip check`, wheel and sdist builds, and clean installs of both distributions passed.
-- **Awaiting the first remote CI run:** Python 3.11, 3.12, and 3.13, and the 3.14 job on a GitHub-hosted runner. A version counts as verified only after its CI job has passed.
+- **Verified in CI:** the GitHub Actions run for commit `2b713fc` passed the Python 3.11, 3.12, 3.13, and 3.14 test jobs and the Python 3.11 package job (build, archive inspection, clean wheel and sdist installs, smoke tests, and SARIF validation) on GitHub-hosted Ubuntu runners.
+- **Verified locally:** CPython 3.14.4 on Linux: the full test suite, Ruff, `pip check`, wheel and sdist builds, and clean installs of both distributions.
+
+A passing run applies to the dependency versions that run resolved. Transitive dependencies are not locked (see below), so a future dependency release could change the result; that is not guaranteed against.
 
 Ruff targets Python 3.11, and no newer language syntax is used.
 
@@ -71,12 +141,12 @@ python scripts/check_dist.py "$DIST/dist"
 - No member has an unsafe name (absolute, `..`, backslash, or control characters), and the sdist contains no symlinks or other special members.
 - Neither archive contains conversation exports, `session-ses_*` files, `.env` files, virtual environments, caches, bytecode, build output, VCS directories, key or credential files, or SARIF files.
 - The wheel contains exactly the `infrapilot` package plus its `.dist-info` directory.
-- The sdist contains only the allowlisted files, each byte-identical to the checkout. The schema, its NOTICE, the three scripts, and every test file are required.
+- The sdist contains only the allowlisted files, each byte-identical to the checkout. The schema, its NOTICE, the three scripts, every test file, and the exact list of demo documents and example files are required; any other file under `docs/` or `examples/` is rejected.
 
 Package contents:
 
-- **Wheel:** the `infrapilot` package only. No tests, schema, or scripts.
-- **Sdist:** `src/infrapilot`, `tests/` (with fixtures, the unmodified SARIF schema, and `tests/schemas/NOTICE.md`), `scripts/check_dist.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `README.md`, and `pyproject.toml`. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
+- **Wheel:** the `infrapilot` package only. No tests, schema, scripts, documentation, or examples.
+- **Sdist:** `src/infrapilot`, `tests/` (with fixtures, the unmodified SARIF schema, and `tests/schemas/NOTICE.md`), `scripts/check_dist.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `docs/DEMO.md`, `docs/RULES.md`, `docs/QUICKSTART.pt-BR.md`, `examples/README.md` and the seven synthetic example files, `README.md`, and `pyproject.toml`. Relative links in the README and docs therefore also work in an unpacked sdist. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
 
 Install each distribution in its own fresh virtual environment and run the smoke test from outside the checkout:
 
@@ -113,6 +183,7 @@ It also checks the JSON fields and SARIF results, that stderr is empty in machin
 - **Artifact:** the job uploads one artifact, `infrapilot-dist-and-sarif`, retained for 7 days. It contains exactly three files, each checked to exist and be non-empty first: the wheel, the sdist, and `infrapilot-example.sarif`, generated from synthetic fixtures with relative paths. No workspace, logs, or scan inputs are uploaded.
 
 Schema validation and artifact upload do not mean GitHub Code Scanning has accepted the report. This workflow does not upload SARIF to Code Scanning. Enabling that later would require Code Scanning to be available for this private repository, a `security-events: write` permission, and checking how the service processes these results. No package is published, and no release or tag is created.
+
 ## CLI
 
 Inspect the available commands:
@@ -126,18 +197,17 @@ Discover and parse a single file or recursively process a directory:
 
 ```sh
 infrapilot scan PATH
-infrapilot scan ./infrastructure
-infrapilot scan ./main.tf
+infrapilot scan examples/findings
+infrapilot scan examples/findings/main.tf
 ```
 
-Discovered files are written to stdout in lexical path order, one record per line. Each record retains the Phase 2 type and tab-separated path format. Discovery and parsing summaries follow the records:
+Discovered files are written to stdout in lexical path order, one record per line. Each record retains the Phase 2 type and tab-separated path format. Discovery and parsing summaries follow the records. For example, `infrapilot scan examples/clean` prints:
 
 ```text
-terraform	main.tf
-yaml-candidate	manifests/deployment.yaml
-yaml-candidate	settings.yaml
-Discovered 3 supported file(s).
-Parsed 3/3 file(s); recognized 1 Kubernetes resource candidate(s); 1 unrelated YAML file(s).
+yaml-candidate	examples/clean/deployment.yaml
+terraform	examples/clean/main.tf
+Discovered 2 supported file(s).
+Parsed 2/2 file(s); recognized 1 Kubernetes resource candidate(s); 0 unrelated YAML file(s).
 ```
 
 On stdout, an empty directory emits only the discovery summary. File parsing does not change the discovered-file records or the discovery API.
@@ -199,7 +269,15 @@ The SARIF output is a single-run [SARIF 2.1.0](https://docs.oasis-open.org/sarif
 
 `tests/test_sarif_schema.py` validates findings, partial, fatal, outside-root, and undecodable-path reports against a vendored copy of the official OASIS SARIF 2.1.0 schema, pinned by SHA-256, with the development-only `jsonschema` package (tested with 4.26.0, Draft 4 validator, as the schema declares). Validation runs offline, and a negative test confirms that invalid logs are rejected. The schema is © OASIS Open and is vendored unmodified. It is used by the tests and `scripts/validate_sarif.py`, and it is shipped in the sdist but not the wheel. See [`tests/schemas/NOTICE.md`](tests/schemas/NOTICE.md) for its source, hash, and the full OASIS Notices text. JSON Schema `format` keywords such as `uri` are not checked by `jsonschema` without optional extras, so URI syntax is covered by the encoding tests instead. The output has not been uploaded to a code-scanning service.
 
+### Privacy of reports
+
 Reports follow the same confidentiality rules as terminal output: they contain no source excerpts, configuration bodies, raw security-relevant values, mapping key values, or unresolved expressions. Regression tests check that synthetic secret values, annotation keys and values, environment values, and text on a failed YAML line appear in no format's output.
+
+Reports are not anonymized, however. They contain file paths, Terraform resource addresses, Kubernetes namespaces and names, YAML document indices, and SARIF fingerprints derived from these. Any of them can be sensitive (for example a customer or project name in a path or resource name). Review a report before sharing it outside the team that owns the configuration.
+
+### Schema validation is not Code Scanning
+
+A report that passes `scripts/validate_sarif.py`, or the SARIF file uploaded as a CI artifact, has only been checked against the SARIF 2.1.0 schema. It has not been uploaded to or accepted by GitHub Code Scanning or any other service. This project performs no such upload; see [Continuous integration](#continuous-integration).
 
 ### Report paths
 
@@ -283,6 +361,8 @@ Rules are registered explicitly under stable IDs and executed without file, netw
 | `TF-001` | Supported AWS security-group ingress explicitly allows SSH from unrestricted IPv4 or IPv6 CIDRs | High |
 | `TF-002` | `aws_s3_bucket` or `aws_s3_bucket_acl` explicitly sets `acl` to `public-read` or `public-read-write` | High |
 
+See the [rule reference](docs/RULES.md) for unevaluated cases and known false positives and false negatives of each rule.
+
 Kubernetes pod-spec traversal supports `v1` Pod and ReplicationController, `apps/v1` Deployment, StatefulSet, DaemonSet, and ReplicaSet, and `batch/v1` Job and CronJob. For supported workloads, a missing, empty, null, or malformed required `containers` list is unevaluated rather than compliant. `initContainers` remains optional: missing and empty lists are accepted, while malformed present lists are unevaluated. Legacy API versions, ephemeral containers, custom-resource pod semantics, templating, admission behavior, and `kind: List` item expansion are not inferred. Missing limits and probes describe declared configuration; LimitRanges, admission mutation, sidecar conventions, and runtime behavior are not evaluated. K8S-004 does not flag an omitted tag or resolve images through a registry.
 
 TF-001 supports inline `aws_security_group` ingress blocks, `aws_security_group_rule`, and `aws_vpc_security_group_ingress_rule`. It checks concrete TCP port ranges containing 22 or all-protocol rules, and literal unrestricted CIDRs. TCP ports must be within 0–65535 and form a valid ascending range. CIDRs are parsed with strict host-bit validation and must match the field's address family; malformed CIDRs, family mismatches, and invalid port ranges are unevaluated rather than normalized into findings. Dynamic blocks and unresolved expressions remain unevaluated. TF-002 covers only anonymous-public canned ACLs; grant-based `access_control_policy`, `authenticated-read`, bucket policies, ownership controls, and public-access-block effects are outside this rule. No rule claims declared configuration is effective runtime exposure.
@@ -361,8 +441,10 @@ Scans perform no network requests, subprocess execution, Terraform or kubectl co
 2. **Discovery and classification — completed:** recursive discovery, exclusions, symlink checks, structured diagnostics, and deterministic output.
 3. **Safe parsing and semantic recognition — completed:** Terraform HCL2 parsing, restricted multi-document YAML, resource limits, and conservative Kubernetes candidate recognition.
 4. **Normalized model and rule engine — completed:** stable resource representations, rule interfaces, severities, source-backed references, six initial security checks, and security-finding exit behavior.
-5. **Reporting and CI integration — current:** JSON/SARIF output, severity thresholds, GitHub Actions CI, and wheel/sdist build and install verification (no publishing).
-6. **Hardening and release readiness:** larger fixtures, additional resource limits, Python version matrices, packaging, and release automation.
+5. **Reporting — completed:** snake_case JSON (`schema_version` 1.0.0) and SARIF 2.1.0 reports, severity thresholds, clean machine-readable stdout, and offline validation against the official SARIF schema.
+6. **CI and packaging — completed:** GitHub Actions on Python 3.11–3.14 with pinned actions and read-only permissions, verified wheel and sdist builds, archive inspection, and clean-install smoke tests. No publishing.
+7. **Documentation and demo — current:** product-focused README, rule reference, five-minute demo with synthetic examples, and a Brazilian Portuguese quick start.
+8. **Release preparation — planned:** release decisions such as licensing, versioning, and distribution. Nothing is released, tagged, or published before then.
 
 ## Quality checks
 
