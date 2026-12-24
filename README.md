@@ -124,6 +124,18 @@ python3 -m venv .venv
 python -m pip install --editable ".[dev]"
 ```
 
+### Pinned pip (optional)
+
+CI first installs one exact pip version, checked against a SHA-256 hash, in every environment it uses. To do the same in an activated development environment, run this from the project root before installing anything else:
+
+```sh
+python -m pip install --force-reinstall --require-hashes --only-binary=:all: --no-deps -r ci/pip-bootstrap.txt
+```
+
+`ci/pip-bootstrap.txt` pins the official pip 26.3.1 wheel, which supports Python 3.10 and newer. `--force-reinstall` makes pip check the hash even if that version is already installed. StackVigia itself does not depend on pip.
+
+This pins pip only; it is not a complete supply-chain lock. The pip bundled with Python performs this first download, and the project's runtime, development, and build dependencies are still resolved from version ranges without hashes.
+
 ### SARIF schema fixture
 
 The SARIF tests and `scripts/validate_sarif.py` need the official OASIS SARIF 2.1.0 schema. This project does not distribute that file: it is not in the repository, the wheel, or the sdist. Prepare it once, outside the checkout:
@@ -157,17 +169,17 @@ python scripts/check_dist.py "$DIST/dist"
 `scripts/check_dist.py` uses only the standard library. It reads archive member names and metadata without extracting anything to disk, and it fails unless all of the following hold:
 
 - There is exactly one non-empty wheel and one non-empty sdist.
-- `Name`, `Version`, `Requires-Python`, the runtime `Requires-Dist` entries, and the `stackvigia` console entry point match `pyproject.toml`. `License-File` matches too, and no license expression is declared (see [License](#license)).
+- `Name`, `Version`, `Requires-Python`, the runtime `Requires-Dist` entries, and the `stackvigia` console entry point match `pyproject.toml`. `License-Expression` (`MIT`) and `License-File` (`LICENSE`) match too, the core metadata version is 2.4 or later, and no deprecated `License` field or license classifier is present (see [License](#license)).
 - No member has an unsafe name (absolute, `..`, backslash, or control characters), and the sdist contains no symlinks or other special members.
 - Neither archive contains the OASIS SARIF schema or its former notice files, which are recognized by hash under any member name; schema-like file names are rejected too.
 - Neither archive contains conversation exports, `session-ses_*` files, `.env` files, virtual environments, caches, bytecode, build output, VCS directories, key or credential files, or SARIF files.
 - The wheel contains exactly the `stackvigia` package plus the expected `.dist-info` files, including an unmodified `licenses/LICENSE`.
-- The sdist contains only the allowlisted files, each byte-identical to the checkout. `LICENSE`, the four scripts, every test file, and the exact list of demo documents and example files are required; any other file under `docs/` or `examples/` is rejected.
+- The sdist contains only the allowlisted files, each byte-identical to the checkout. `LICENSE`, the four scripts, `ci/pip-bootstrap.txt`, every test file, and the exact list of demo documents and example files are required; any other file under `docs/` or `examples/` is rejected.
 
 Package contents:
 
-- **Wheel:** the `stackvigia` package, its metadata and `LICENSE` only. No tests, schema, scripts, documentation, or examples.
-- **Sdist:** `src/stackvigia`, `tests/` (with the project's own fixtures, but not the SARIF schema), `scripts/check_dist.py`, `scripts/fetch_sarif_schema.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `docs/DEMO.md`, `docs/RULES.md`, `docs/QUICKSTART.pt-BR.md`, `examples/README.md` and the seven synthetic example files, `LICENSE`, `README.md`, and `pyproject.toml`. Relative links in the README and docs therefore also work in an unpacked sdist. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
+- **Wheel:** the `stackvigia` package, its metadata and `LICENSE` only. No tests, schema, scripts, CI tooling, documentation, or examples.
+- **Sdist:** `src/stackvigia`, `tests/` (with the project's own fixtures, but not the SARIF schema), `scripts/check_dist.py`, `scripts/fetch_sarif_schema.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `ci/pip-bootstrap.txt`, `docs/DEMO.md`, `docs/RULES.md`, `docs/QUICKSTART.pt-BR.md`, `examples/README.md` and the seven synthetic example files, `LICENSE`, `README.md`, and `pyproject.toml`. Relative links in the README and docs therefore also work in an unpacked sdist. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
 
 Install each distribution in its own fresh virtual environment and run the smoke test from outside the checkout. The last command needs the [schema fixture](#sarif-schema-fixture):
 
@@ -199,8 +211,8 @@ It also checks the JSON fields and SARIF results, that stderr is empty in machin
   - `actions/checkout` v7.0.1: `3d3c42e5aac5ba805825da76410c181273ba90b1`
   - `actions/setup-python` v7.1.0: `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`
   - `actions/upload-artifact` v7.0.2: `cf430e030ddbb5b0abf93d22962f4752f3646cd9`
-- **`test` job:** Python 3.11–3.14 on Ubuntu, with `fail-fast: false` and a 15-minute timeout. It installs `.[dev]`, records versions, runs `pip check`, `ruff check`, and `ruff format --check`, fetches the hash-pinned [schema fixture](#sarif-schema-fixture) into the runner's temporary directory, then runs `pytest`. The job fails if any test is skipped, so offline SARIF schema validation cannot be bypassed.
-- **`package` job:** Python 3.11 (the minimum), after `test`. It builds the wheel and sdist into the runner's temporary directory, runs `check_dist.py`, installs each distribution in a fresh environment and smoke-tests it, fetches the schema fixture, validates both generated SARIF files against it, and confirms they are identical.
+- **`test` job:** Python 3.11–3.14 on Ubuntu, with `fail-fast: false` and a 15-minute timeout. It installs the [hash-pinned pip](#pinned-pip-optional) and `.[dev]`, records versions, runs `pip check`, `ruff check`, and `ruff format --check`, fetches the hash-pinned [schema fixture](#sarif-schema-fixture) into the runner's temporary directory, then runs `pytest`. The job fails if any test is skipped, so offline SARIF schema validation cannot be bypassed.
+- **`package` job:** Python 3.11 (the minimum), after `test`. It installs the same pinned pip in the job environment and in both fresh environments. It builds the wheel and sdist into the runner's temporary directory, runs `check_dist.py`, installs each distribution in a fresh environment and smoke-tests it, fetches the schema fixture, validates both generated SARIF files against it, and confirms they are identical.
 - **Artifact:** the job uploads one artifact, `stackvigia-dist-and-sarif`, retained for 7 days. It contains exactly three files, each checked to exist and be non-empty first: the wheel, the sdist, and `stackvigia-example.sarif`, generated from synthetic fixtures with relative paths. No workspace, logs, scan inputs, or schema are uploaded.
 
 Schema validation and artifact upload do not mean GitHub Code Scanning has accepted the report. This workflow does not upload SARIF to Code Scanning. Enabling that later would require Code Scanning to be available for the repository, a `security-events: write` permission, and checking how the service processes these results. No package is published, and no release or tag is created.
@@ -465,7 +477,7 @@ Scans perform no network requests, subprocess execution, Terraform or kubectl co
 5. **Reporting — completed:** snake_case JSON (`schema_version` 1.0.0) and SARIF 2.1.0 reports, severity thresholds, clean machine-readable stdout, and offline validation against the official SARIF schema.
 6. **CI and packaging — completed:** GitHub Actions on Python 3.11–3.14 with pinned actions and read-only permissions, verified wheel and sdist builds, archive inspection, and clean-install smoke tests. No publishing.
 7. **Documentation and demo — completed:** product-focused README, rule reference, five-minute demo with synthetic examples, and a Brazilian Portuguese quick start.
-8. **Release preparation — current:** project naming and an MIT license for the project's own code and documentation. The OASIS SARIF schema is no longer distributed; it is an external test fixture. Decisions on license metadata, versioning, and distribution are still open. Nothing is released, tagged, or published before then.
+8. **Release preparation — current:** project naming and an MIT license for the project's own code and documentation. The OASIS SARIF schema is no longer distributed; it is an external test fixture. The package metadata declares the MIT license, and CI uses a hash-pinned pip. Decisions on versioning and distribution are still open. Nothing is released, tagged, or published before then.
 
 ## Quality checks
 
@@ -487,4 +499,4 @@ The project's own source code and documentation are licensed under the [MIT Lice
 
 The OASIS SARIF 2.1.0 schema is third-party material that belongs to OASIS Open. It is **not** shipped with this project and is not relicensed by it. Developers and CI download it from the [official source](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json) only as a [test fixture](#sarif-schema-fixture). OASIS states its terms in the Notices section of the [SARIF 2.1.0 specification](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html).
 
-The package metadata lists `LICENSE` as a license file and does not declare a license expression yet; that is a separate release decision.
+The package metadata declares `License-Expression: MIT` and `License-File: LICENSE`. This covers the project's own files in the wheel and sdist. Dependencies are installed separately and keep their own licenses.

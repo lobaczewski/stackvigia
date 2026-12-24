@@ -9,8 +9,9 @@ version = "0.1.0"
 description = "A CLI for analyzing Terraform and Kubernetes configuration files."
 readme = "README.md"
 requires-python = ">=3.11"
-# LICENSE covers the project's own code and documentation. A `license` expression
-# is not declared yet; it is a separate release decision. See README, "License".
+# SPDX expression for the project's own code and documentation, which is all the
+# archives contain. Dependencies keep their own licenses. See README, "License".
+license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "PyYAML>=6.0.5,<7",
@@ -44,6 +45,8 @@ only-include = [
     "scripts/fetch_sarif_schema.py",
     "scripts/smoke_installed.py",
     "scripts/validate_sarif.py",
+    # Hash-pinned pip for development and CI environments (sdist only).
+    "ci/pip-bootstrap.txt",
     # Demo documentation and synthetic examples, listed file by file. Keep in
     # sync with DEMO_FILES in scripts/check_dist.py.
     "docs/DEMO.md",

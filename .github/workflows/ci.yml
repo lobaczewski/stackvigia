@@ -42,6 +42,12 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      - name: Install the hash-pinned pip
+        run: |
+          python -m pip install --force-reinstall --require-hashes \
+            --only-binary=:all: --no-deps -r "$GITHUB_WORKSPACE/ci/pip-bootstrap.txt"
+          python -m pip --version
+
       - name: Install project with development extras
         run: python -m pip install --editable ".[dev]"
 
@@ -95,6 +101,12 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      - name: Install the hash-pinned pip
+        run: |
+          python -m pip install --force-reinstall --require-hashes \
+            --only-binary=:all: --no-deps -r "$GITHUB_WORKSPACE/ci/pip-bootstrap.txt"
+          python -m pip --version
+
       - name: Install build tooling
         run: |
           python -m pip install --editable ".[dev]"
@@ -111,6 +123,9 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV python -m venv venv-wheel
+          venv-wheel/bin/python -m pip install --force-reinstall --require-hashes \
+            --only-binary=:all: --no-deps -r "$GITHUB_WORKSPACE/ci/pip-bootstrap.txt"
+          venv-wheel/bin/python -m pip --version
           venv-wheel/bin/python -m pip install dist/stackvigia-*-py3-none-any.whl
           venv-wheel/bin/python -m pip freeze --all
           env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV venv-wheel/bin/python \
@@ -122,6 +137,9 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV python -m venv venv-sdist
+          venv-sdist/bin/python -m pip install --force-reinstall --require-hashes \
+            --only-binary=:all: --no-deps -r "$GITHUB_WORKSPACE/ci/pip-bootstrap.txt"
+          venv-sdist/bin/python -m pip --version
           venv-sdist/bin/python -m pip install dist/stackvigia-*.tar.gz
           venv-sdist/bin/python -m pip freeze --all
           env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV venv-sdist/bin/python \

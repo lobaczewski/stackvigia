@@ -19,6 +19,7 @@ import tarfile
 import tomllib
 import zipfile
 from dataclasses import dataclass
+from email.message import Message
 from email.parser import HeaderParser
 from pathlib import Path, PurePosixPath
 
@@ -37,6 +38,8 @@ SCRIPTS = (
     "scripts/smoke_installed.py",
     "scripts/validate_sarif.py",
 )
+# Hash-pinned pip used by CI and documented for developers (sdist only).
+TOOLING_FILES = ("ci/pip-bootstrap.txt",)
 # Demo documentation and synthetic example inputs shipped in the sdist (never
 # in the wheel). Exact paths only: any other file under docs/ or examples/ is
 # rejected. Keep in sync with [tool.hatch.build.targets.sdist] in pyproject.toml.
@@ -109,6 +112,7 @@ SDIST_ALLOWED = (
     "tests/fixtures/**/*.tf",
     "tests/fixtures/**/*.yaml",
     *SCRIPTS,
+    *TOOLING_FILES,
     *DEMO_FILES,
 )
 
@@ -123,6 +127,7 @@ class Project:
     requires_python: str
     dependencies: tuple[str, ...]
     scripts: dict[str, str]
+    license_expression: str | None  # SPDX expression, e.g. "MIT".
     license_files: tuple[str, ...]  # Relative to root, e.g. "LICENSE".
     package_files: frozenset[str]  # Relative to src/, e.g. "stackvigia/cli.py".
     test_files: frozenset[str]  # Relative to root, e.g. "tests/test_cli.py".
@@ -144,6 +149,9 @@ def load_project(root: Path) -> Project:
     test_files = frozenset(
         path.relative_to(root).as_posix() for path in (root / "tests").glob("*.py")
     )
+    license_expression = project.get("license")
+    if not isinstance(license_expression, str):  # Absent, or a deprecated table.
+        license_expression = None
     return Project(
         root=root,
         name=project["name"],
@@ -151,6 +159,7 @@ def load_project(root: Path) -> Project:
         requires_python=project["requires-python"],
         dependencies=tuple(project.get("dependencies", ())),
         scripts=dict(project.get("scripts", {})),
+        license_expression=license_expression,
         license_files=tuple(project.get("license-files", ())),
         package_files=package_files,
         test_files=test_files,
@@ -231,9 +240,31 @@ def check_metadata(text: str, project: Project, label: str) -> list[str]:
             f"{label}: License-File {license_files} does not match "
             f"pyproject license-files {sorted(project.license_files)}"
         )
-    # No license expression is declared in pyproject.toml, so none is expected.
-    if headers.get("License") or headers.get("License-Expression"):
-        errors.append(f"{label}: unexpected license metadata")
+    return errors + check_license_metadata(headers, project, label)
+
+
+def check_license_metadata(headers: Message, project: Project, label: str) -> list[str]:
+    """Require the declared SPDX expression and no contradicting license field."""
+    errors: list[str] = []
+    if project.license_expression is None:
+        errors.append(f"{label}: pyproject.toml declares no SPDX license expression")
+    expressions = headers.get_all("License-Expression") or []
+    if expressions != [project.license_expression]:
+        errors.append(
+            f"{label}: License-Expression is {expressions}, expected exactly "
+            f"{project.license_expression!r}"
+        )
+    # License-Expression exists since core metadata 2.4 (PEP 639).
+    version = headers.get("Metadata-Version", "")
+    if not re.fullmatch(r"2\.([4-9]|[1-9][0-9]+)", version):
+        errors.append(
+            f"{label}: Metadata-Version {version!r} is not 2.4 or a later 2.x"
+        )
+    if "License" in headers:
+        errors.append(f"{label}: deprecated License field")
+    for classifier in headers.get_all("Classifier") or []:
+        if classifier.startswith("License ::"):
+            errors.append(f"{label}: deprecated license classifier {classifier!r}")
     return errors
 
 
@@ -323,6 +354,7 @@ def check_sdist(path: Path, project: Project) -> list[str]:
         "README.md",
         *project.license_files,
         *SCRIPTS,
+        *TOOLING_FILES,
         *DEMO_FILES,
         *(f"src/{name}" for name in project.package_files),
         *project.test_files,

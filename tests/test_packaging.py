@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -36,17 +37,24 @@ PROJECT = check_dist.load_project(ROOT)
 VERSION = PROJECT.version
 DIST_INFO = f"stackvigia-{VERSION}.dist-info"
 PREFIX = f"stackvigia-{VERSION}"
+PROJECT_DIRECTORIES = ("src", "tests", "scripts", "docs", "examples", "ci", ".github")
 
 
-def _metadata(version: str = VERSION, extra: str = "") -> str:
+def _metadata(
+    version: str = VERSION,
+    extra: str = "",
+    *,
+    license_expression: str = "License-Expression: MIT\n",
+    metadata_version: str = "2.4",
+) -> str:
     requirements = "".join(f"Requires-Dist: {r}\n" for r in PROJECT.dependencies)
     licenses = "".join(f"License-File: {name}\n" for name in PROJECT.license_files)
     return (
-        "Metadata-Version: 2.4\n"
+        f"Metadata-Version: {metadata_version}\n"
         f"Name: {PROJECT.name}\n"
         f"Version: {version}\n"
         f"Requires-Python: {PROJECT.requires_python}\n"
-        f"{licenses}{requirements}{extra}"
+        f"{license_expression}{licenses}{requirements}{extra}"
     )
 
 
@@ -86,6 +94,7 @@ def _sdist_members() -> dict[str, bytes]:
         "LICENSE",
         ".gitignore",
         *check_dist.SCRIPTS,
+        *check_dist.TOOLING_FILES,
         *check_dist.DEMO_FILES,
         *(f"src/{name}" for name in PROJECT.package_files),
         *PROJECT.test_files,
@@ -152,6 +161,11 @@ def test_project_metadata_comes_from_pyproject() -> None:
         ("stackvigia/examples/main.tf", "unexpected package files"),
         (f"{DIST_INFO}/licenses/tests/schemas/NOTICE.md", "unexpected member"),
         (f"{DIST_INFO}/notes.txt", "unexpected member"),
+        (f"{DIST_INFO}/LICENSE", "unexpected member"),
+        (f"{DIST_INFO}/licenses/COPYING", "unexpected member"),
+        ("other-1.0.dist-info/METADATA", "unexpected member"),
+        ("LICENSE", "unexpected member"),
+        ("ci/pip-bootstrap.txt", "unexpected member"),
         ("../escape.py", "parent-directory component"),
         ("/etc/synthetic", "absolute path"),
         ("stackvigia\\win.py", "backslash"),
@@ -214,6 +228,8 @@ def test_wheel_rejects_symlink_member(tmp_path: Path) -> None:
         ("tests/schemas/NOTICE.md", "unexpected member"),
         ("tests/schemas/fixture.zip", "unexpected member"),
         ("docs/extra.md", "unexpected member"),
+        ("docs/LICENSE", "unexpected member"),
+        ("ci/other.txt", "unexpected member"),
         ("docs/DEMO.pt-BR.md", "unexpected member"),
         ("examples/notes.md", "unexpected member"),
         ("examples/findings/extra.tf", "unexpected member"),
@@ -231,8 +247,8 @@ def test_sdist_rejects_unexpected_content(
     assert any(reason in error for error in errors), errors
 
 
-@pytest.mark.parametrize("required", check_dist.SCRIPTS)
-def test_sdist_requires_scripts(tmp_path: Path, required: str) -> None:
+@pytest.mark.parametrize("required", [*check_dist.SCRIPTS, *check_dist.TOOLING_FILES])
+def test_sdist_requires_scripts_and_tooling(tmp_path: Path, required: str) -> None:
     errors = check_dist.check_sdist(_sdist(tmp_path, drop={required}), PROJECT)
     assert any("missing required files" in e and required in e for e in errors)
 
@@ -274,7 +290,7 @@ def test_archives_reject_every_pinned_third_party_file(
 def test_checkout_contains_no_third_party_oasis_files() -> None:
     copies = [
         path.relative_to(ROOT).as_posix()
-        for directory in ("src", "tests", "scripts", "docs", "examples", ".github")
+        for directory in PROJECT_DIRECTORIES
         for path in (ROOT / directory).rglob("*")
         if path.is_file() and check_dist.is_vendored(path.read_bytes())
     ]
@@ -452,12 +468,15 @@ def test_license_is_mit_for_the_author_without_contact_details() -> None:
     assert "@" not in text
 
 
-def test_license_file_is_declared_without_a_license_expression() -> None:
-    # Declaring an expression is a separate release decision (see README).
+def test_pyproject_declares_the_mit_expression_and_license_file() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
+    assert PROJECT.license_expression == "MIT"
     assert PROJECT.license_files == ("LICENSE",)
-    assert "license" not in pyproject["project"]
+    assert not any(
+        classifier.startswith("License ::")
+        for classifier in pyproject["project"].get("classifiers", ())
+    )
 
 
 def test_wheel_requires_an_unmodified_license(tmp_path: Path) -> None:
@@ -482,18 +501,68 @@ def test_sdist_requires_an_unmodified_license(tmp_path: Path) -> None:
     assert any("LICENSE differs" in e for e in changed), changed
 
 
-@pytest.mark.parametrize("extra", ["License-Expression: MIT\n", "License: MIT\n"])
-def test_archives_reject_a_whole_archive_license_claim(
-    tmp_path: Path, extra: str
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"license_expression": ""}, "License-Expression is []"),
+        (
+            {"license_expression": "License-Expression: Apache-2.0\n"},
+            "License-Expression is ['Apache-2.0']",
+        ),
+        (
+            {"extra": "License-Expression: MIT\n"},
+            "License-Expression is ['MIT', 'MIT']",
+        ),
+        ({"metadata_version": "2.3"}, "Metadata-Version '2.3'"),
+        ({"extra": "License: MIT\n"}, "deprecated License field"),
+        (
+            {"extra": "Classifier: License :: OSI Approved :: MIT License\n"},
+            "deprecated license classifier",
+        ),
+    ],
+)
+def test_archives_reject_missing_wrong_or_contradictory_license_metadata(
+    tmp_path: Path, changes: dict[str, str], reason: str
 ) -> None:
-    metadata = _metadata(extra=extra)
+    metadata = _metadata(**changes)
     wheel = check_dist.check_wheel(_wheel(tmp_path, metadata=metadata), PROJECT)
     sdist = check_dist.check_sdist(
         _sdist(tmp_path, replace={"PKG-INFO": metadata.encode()}), PROJECT
     )
 
-    assert any("unexpected license metadata" in e for e in wheel), wheel
-    assert any("unexpected license metadata" in e for e in sdist), sdist
+    assert any(reason in e for e in wheel), wheel
+    assert any(reason in e for e in sdist), sdist
+
+
+@pytest.mark.parametrize("line", ["", 'license = {text = "MIT"}\n'])
+def test_checker_rejects_a_pyproject_without_a_license_expression(
+    tmp_path: Path, line: str
+) -> None:
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert text.count('license = "MIT"\n') == 1
+    (tmp_path / "pyproject.toml").write_text(
+        text.replace('license = "MIT"\n', line), encoding="utf-8"
+    )
+    project = check_dist.load_project(tmp_path)
+
+    errors = check_dist.check_metadata(
+        _metadata(license_expression=""), project, "wheel"
+    )
+
+    assert any("declares no SPDX license expression" in e for e in errors), errors
+
+
+def test_pip_bootstrap_pins_one_version_by_full_hash() -> None:
+    lines = (ROOT / "ci" / "pip-bootstrap.txt").read_text(encoding="utf-8").splitlines()
+    requirement = " ".join(
+        line.removesuffix("\\").strip()
+        for line in lines
+        if line.strip() and not line.startswith("#")
+    )
+
+    assert re.fullmatch(r"pip==\d+(\.\d+)+ +--hash=sha256:[0-9a-f]{64}", requirement), (
+        requirement
+    )
 
 
 def test_wheel_rejects_undeclared_license_file_metadata(tmp_path: Path) -> None:
@@ -505,7 +574,7 @@ def test_wheel_rejects_undeclared_license_file_metadata(tmp_path: Path) -> None:
 def test_project_files_use_only_the_current_name() -> None:
     former = "infra" + "pilot"  # Split so this file does not match itself.
     paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "pyproject.toml"]
-    for directory in ("src", "tests", "scripts", "docs", "examples", ".github"):
+    for directory in PROJECT_DIRECTORIES:
         paths += (
             path
             for path in (ROOT / directory).rglob("*")

@@ -15,6 +15,8 @@ python -m pip install --editable ".[dev]"
 stackvigia --help
 ```
 
+A versão 0.1.0 ainda não foi lançada. Localmente, ela foi verificada apenas com o Python 3.14.4 no Linux; os testes de CI com Python 3.11 a 3.14 estão configurados, mas ainda não foram executados para a versão atual do código.
+
 ## Primeiro uso
 
 Os arquivos em [`examples/`](../examples/README.md) são entradas sintéticas para o scanner. Não servem para implantar nada: nunca rode `terraform apply` nem `kubectl apply` com eles.
@@ -54,7 +56,7 @@ O `--fail-on` (`low`, `medium`, `high`, `critical` ou `none`) muda apenas o cód
 
 ## Licença
 
-O código e a documentação do próprio projeto estão sob a [licença MIT](../LICENSE). O esquema SARIF 2.1.0 pertence à OASIS e **não** é distribuído com o projeto nem coberto por essa licença.
+O código e a documentação do próprio projeto estão sob a [licença MIT](../LICENSE). O esquema SARIF 2.1.0 pertence à OASIS e **não** é distribuído com o projeto nem coberto por essa licença. As dependências são instaladas à parte e mantêm as próprias licenças.
 
 O esquema só é necessário para rodar os testes e validar relatórios SARIF. Quem desenvolve o projeto baixa o arquivo oficial uma vez com `scripts/fetch_sarif_schema.py` e informa o caminho na variável `STACKVIGIA_SARIF_SCHEMA`; veja [SARIF schema fixture](../README.md#sarif-schema-fixture) (em inglês), inclusive para máquinas sem rede. As varreduras não usam o esquema e continuam totalmente offline.
 

@@ -1,0 +1,9 @@
+# Tooling only: the pip version that CI installs first in every environment.
+# Not a runtime dependency of StackVigia. Install it with:
+#   python -m pip install --force-reinstall --require-hashes \
+#     --only-binary=:all: --no-deps -r ci/pip-bootstrap.txt
+# --force-reinstall makes pip check the hash even if this version is installed.
+# SHA-256 of the official pip-26.3.1-py3-none-any.whl (Requires-Python >=3.10):
+# https://pypi.org/pypi/pip/26.3.1/json
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb
