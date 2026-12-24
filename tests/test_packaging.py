@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _load_script(name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(
-        f"_infrapilot_{name}", ROOT / "scripts" / f"{name}.py"
+        f"_stackvigia_{name}", ROOT / "scripts" / f"{name}.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -34,18 +34,19 @@ check_dist = _load_script("check_dist")
 validate_sarif = _load_script("validate_sarif")
 PROJECT = check_dist.load_project(ROOT)
 VERSION = PROJECT.version
-DIST_INFO = f"infrapilot-{VERSION}.dist-info"
-PREFIX = f"infrapilot-{VERSION}"
+DIST_INFO = f"stackvigia-{VERSION}.dist-info"
+PREFIX = f"stackvigia-{VERSION}"
 
 
 def _metadata(version: str = VERSION, extra: str = "") -> str:
     requirements = "".join(f"Requires-Dist: {r}\n" for r in PROJECT.dependencies)
+    licenses = "".join(f"License-File: {name}\n" for name in PROJECT.license_files)
     return (
         "Metadata-Version: 2.4\n"
         f"Name: {PROJECT.name}\n"
         f"Version: {version}\n"
         f"Requires-Python: {PROJECT.requires_python}\n"
-        f"{requirements}{extra}"
+        f"{licenses}{requirements}{extra}"
     )
 
 
@@ -57,7 +58,7 @@ def _wheel(
     metadata: str | None = None,
     entry_points: str | None = None,
 ) -> Path:
-    path = tmp_path / f"infrapilot-{VERSION}-py3-none-any.whl"
+    path = tmp_path / f"stackvigia-{VERSION}-py3-none-any.whl"
     members: dict[str, bytes] = {
         name: (ROOT / "src" / name).read_bytes() for name in PROJECT.package_files
     }
@@ -68,6 +69,8 @@ def _wheel(
         entry_points or f"[console_scripts]\n{scripts}"
     ).encode()
     members[f"{DIST_INFO}/RECORD"] = b""
+    for name in PROJECT.license_files:
+        members[f"{DIST_INFO}/licenses/{name}"] = (ROOT / name).read_bytes()
     members.update(extra or {})
     with zipfile.ZipFile(path, "w") as archive:
         for name, content in members.items():
@@ -80,6 +83,7 @@ def _sdist_members() -> dict[str, bytes]:
     names = {
         "pyproject.toml",
         "README.md",
+        "LICENSE",
         ".gitignore",
         check_dist.SCHEMA,
         check_dist.NOTICE,
@@ -128,9 +132,9 @@ def test_synthetic_distributions_pass(tmp_path: Path) -> None:
 
 
 def test_project_metadata_comes_from_pyproject() -> None:
-    assert PROJECT.name == "infrapilot"
-    assert PROJECT.scripts == {"infrapilot": "infrapilot.cli:app"}
-    assert "infrapilot/cli.py" in PROJECT.package_files
+    assert PROJECT.name == "stackvigia"
+    assert PROJECT.scripts == {"stackvigia": "stackvigia.cli:app"}
+    assert "stackvigia/cli.py" in PROJECT.package_files
     assert "tests/test_packaging.py" in PROJECT.test_files
 
 
@@ -140,16 +144,18 @@ def test_project_metadata_comes_from_pyproject() -> None:
         ("session-ses_synthetic.md", "forbidden component"),
         ("2026-01-01-000000-claude-code-v1.txt", "forbidden component"),
         (".env", "forbidden component"),
-        ("infrapilot/__pycache__/cli.cpython-314.pyc", "forbidden component"),
+        ("stackvigia/__pycache__/cli.cpython-314.pyc", "forbidden component"),
         (".venv/lib/site.py", "forbidden component"),
         ("tests/test_cli.py", "unexpected member"),
         ("schemas/sarif-schema-2.1.0.json", "unexpected member"),
         ("docs/DEMO.md", "unexpected member"),
         ("examples/findings/main.tf", "unexpected member"),
-        ("infrapilot/examples/main.tf", "unexpected package files"),
+        ("stackvigia/examples/main.tf", "unexpected package files"),
+        (f"{DIST_INFO}/licenses/tests/schemas/NOTICE.md", "unexpected member"),
+        (f"{DIST_INFO}/notes.txt", "unexpected member"),
         ("../escape.py", "parent-directory component"),
         ("/etc/synthetic", "absolute path"),
-        ("infrapilot\\win.py", "backslash"),
+        ("stackvigia\\win.py", "backslash"),
     ],
 )
 def test_wheel_rejects_unexpected_content(
@@ -163,7 +169,7 @@ def test_wheel_rejects_unexpected_content(
 
 def test_wheel_rejects_missing_package_file(tmp_path: Path) -> None:
     errors = check_dist.check_wheel(
-        _wheel(tmp_path, drop={"infrapilot/reporting/sarif.py"}), PROJECT
+        _wheel(tmp_path, drop={"stackvigia/reporting/sarif.py"}), PROJECT
     )
     assert any("missing package files" in error for error in errors), errors
 
@@ -173,7 +179,7 @@ def test_wheel_rejects_wrong_metadata_and_entry_point(tmp_path: Path) -> None:
         _wheel(
             tmp_path,
             metadata=_metadata(version="9.9.9", extra="Requires-Dist: requests\n"),
-            entry_points="[console_scripts]\ninfrapilot = infrapilot.other:app\n",
+            entry_points="[console_scripts]\nstackvigia = stackvigia.other:app\n",
         ),
         PROJECT,
     )
@@ -185,7 +191,7 @@ def test_wheel_rejects_wrong_metadata_and_entry_point(tmp_path: Path) -> None:
 def test_wheel_rejects_symlink_member(tmp_path: Path) -> None:
     path = _wheel(tmp_path)
     with zipfile.ZipFile(path, "a") as archive:
-        info = zipfile.ZipInfo("infrapilot/link.py")
+        info = zipfile.ZipInfo("stackvigia/link.py")
         info.external_attr = (0o120777) << 16
         archive.writestr(info, "cli.py")
     errors = check_dist.check_wheel(path, PROJECT)
@@ -199,7 +205,7 @@ def test_wheel_rejects_symlink_member(tmp_path: Path) -> None:
         ("notes/2026-01-01-000000-claude-code-v1.txt", "forbidden component"),
         (".env.local", "forbidden component"),
         ("tests/__pycache__/test_cli.cpython-314.pyc", "forbidden component"),
-        ("dist/infrapilot.whl", "forbidden component"),
+        ("dist/stackvigia.whl", "forbidden component"),
         ("credentials.json", "forbidden component"),
         ("tests/fixtures/synthetic.pem", "forbidden component"),
         ("docs/extra.md", "unexpected member"),
@@ -208,7 +214,7 @@ def test_wheel_rejects_symlink_member(tmp_path: Path) -> None:
         ("examples/findings/extra.tf", "unexpected member"),
         ("examples/secrets/main.tf", "unexpected member"),
         ("tests/sub/test_hidden.py", "unexpected member"),
-        ("src/infrapilot/injected.py", "unexpected member"),
+        ("src/stackvigia/injected.py", "unexpected member"),
     ],
 )
 def test_sdist_rejects_unexpected_content(
@@ -243,7 +249,7 @@ def test_sdist_rejects_modified_schema_or_notice(tmp_path: Path) -> None:
 
 
 def test_sdist_rejects_unsafe_and_special_members(tmp_path: Path) -> None:
-    link = tarfile.TarInfo(f"{PREFIX}/src/infrapilot/link.py")
+    link = tarfile.TarInfo(f"{PREFIX}/src/stackvigia/link.py")
     link.type = tarfile.SYMTYPE
     link.linkname = "/etc/passwd"
     escape = tarfile.TarInfo(f"{PREFIX}/../escape.py")
@@ -265,10 +271,10 @@ def test_main_requires_exactly_one_nonempty_archive_each(tmp_path: Path) -> None
 def test_validate_sarif_script_accepts_valid_and_rejects_invalid(
     tmp_path: Path,
 ) -> None:
-    from infrapilot.analysis import AnalysisResult
-    from infrapilot.discovery import DiscoveryResult
-    from infrapilot.parsing import ParseBatchResult
-    from infrapilot.reporting import SeverityThreshold, build_report, render_sarif
+    from stackvigia.analysis import AnalysisResult
+    from stackvigia.discovery import DiscoveryResult
+    from stackvigia.parsing import ParseBatchResult
+    from stackvigia.reporting import SeverityThreshold, build_report, render_sarif
 
     valid = tmp_path / "valid.sarif"
     valid.write_text(
@@ -385,3 +391,89 @@ def test_demo_file_list_matches_checkout_and_pyproject() -> None:
     ]
     listed = [entry for entry in only_include if entry.startswith(("docs", "examples"))]
     assert sorted(listed) == sorted(check_dist.DEMO_FILES)
+
+
+# --- license files and naming --------------------------------------------------
+
+
+def test_license_is_mit_for_the_author_without_contact_details() -> None:
+    text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+
+    assert text.startswith(
+        "MIT License\n\nCopyright (c) 2026 Alexandre Garcia\n\n"
+        "Permission is hereby granted, free of charge,"
+    )
+    assert 'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY' in text
+    assert "@" not in text
+
+
+def test_license_file_is_declared_without_a_license_expression() -> None:
+    # An expression would describe the whole sdist, including the OASIS schema.
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert PROJECT.license_files == ("LICENSE",)
+    assert "license" not in pyproject["project"]
+
+
+def test_wheel_requires_an_unmodified_license(tmp_path: Path) -> None:
+    member = f"{DIST_INFO}/licenses/LICENSE"
+
+    missing = check_dist.check_wheel(_wheel(tmp_path, drop={member}), PROJECT)
+    changed = check_dist.check_wheel(
+        _wheel(tmp_path, extra={member: b"changed"}), PROJECT
+    )
+
+    assert any("missing" in e and member in e for e in missing), missing
+    assert any("differs" in e and member in e for e in changed), changed
+
+
+def test_sdist_requires_an_unmodified_license(tmp_path: Path) -> None:
+    missing = check_dist.check_sdist(_sdist(tmp_path, drop={"LICENSE"}), PROJECT)
+    changed = check_dist.check_sdist(
+        _sdist(tmp_path, replace={"LICENSE": b"changed"}), PROJECT
+    )
+
+    assert any("missing required files" in e and "LICENSE" in e for e in missing)
+    assert any("LICENSE differs" in e for e in changed), changed
+
+
+@pytest.mark.parametrize("extra", ["License-Expression: MIT\n", "License: MIT\n"])
+def test_archives_reject_a_whole_archive_license_claim(
+    tmp_path: Path, extra: str
+) -> None:
+    metadata = _metadata(extra=extra)
+    wheel = check_dist.check_wheel(_wheel(tmp_path, metadata=metadata), PROJECT)
+    sdist = check_dist.check_sdist(
+        _sdist(tmp_path, replace={"PKG-INFO": metadata.encode()}), PROJECT
+    )
+
+    assert any("unexpected license metadata" in e for e in wheel), wheel
+    assert any("unexpected license metadata" in e for e in sdist), sdist
+
+
+def test_wheel_rejects_undeclared_license_file_metadata(tmp_path: Path) -> None:
+    metadata = _metadata(extra="License-File: OTHER\n")
+    errors = check_dist.check_wheel(_wheel(tmp_path, metadata=metadata), PROJECT)
+    assert any("License-File" in error for error in errors), errors
+
+
+def test_project_files_use_only_the_current_name() -> None:
+    former = "infra" + "pilot"  # Split so this file does not match itself.
+    vendored = ROOT / "tests" / "schemas"  # Third-party notice, kept unmodified.
+    paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "pyproject.toml"]
+    for directory in ("src", "tests", "scripts", "docs", "examples", ".github"):
+        paths += (
+            path
+            for path in (ROOT / directory).rglob("*")
+            if path.is_file()
+            and "__pycache__" not in path.parts
+            and vendored not in path.parents
+        )
+
+    stale = [
+        path.relative_to(ROOT).as_posix()
+        for path in paths
+        if former in path.relative_to(ROOT).as_posix().lower()
+        or former in path.read_text(encoding="utf-8").lower()
+    ]
+    assert stale == []

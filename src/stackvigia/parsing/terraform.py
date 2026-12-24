@@ -4,8 +4,8 @@ from pathlib import Path
 
 import hcl2
 
-from infrapilot.discovery import DiagnosticSeverity, FileKind
-from infrapilot.parsing.models import (
+from stackvigia.discovery import DiagnosticSeverity, FileKind
+from stackvigia.parsing.models import (
     FileParseResult,
     ParseDiagnostic,
     ParseDiagnosticCode,

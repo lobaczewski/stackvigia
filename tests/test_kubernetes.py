@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from infrapilot.parsing.kubernetes import recognize_kubernetes_document
-from infrapilot.parsing.models import DEFAULT_PARSE_LIMITS, ParseDiagnosticCode
-from infrapilot.parsing.yaml import parse_yaml
+from stackvigia.parsing.kubernetes import recognize_kubernetes_document
+from stackvigia.parsing.models import DEFAULT_PARSE_LIMITS, ParseDiagnosticCode
+from stackvigia.parsing.yaml import parse_yaml
 
 FIXTURES = Path(__file__).parent / "fixtures" / "kubernetes"
 

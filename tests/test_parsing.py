@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.discovery import DiscoveredFile, FileKind
-from infrapilot.parsing import (
+from stackvigia.discovery import DiscoveredFile, FileKind
+from stackvigia.parsing import (
     ParseDiagnosticCode,
     ParseLimits,
     parse_file,
@@ -99,7 +99,7 @@ def test_read_detects_growth_beyond_limit(
         fields[6] = 0
         return os.stat_result(fields)
 
-    monkeypatch.setattr("infrapilot.parsing.service.os.fstat", zero_size)
+    monkeypatch.setattr("stackvigia.parsing.service.os.fstat", zero_size)
 
     result = parse_file(_discovered(path), limits=ParseLimits(max_file_bytes=4))
 
@@ -126,7 +126,7 @@ def test_unreadable_file_returns_structured_warning(
             raise PermissionError()
         return original_open(target, flags)
 
-    monkeypatch.setattr("infrapilot.parsing.service.os.open", deny)
+    monkeypatch.setattr("stackvigia.parsing.service.os.open", deny)
 
     result = parse_file(_discovered(path))
 
@@ -173,7 +173,7 @@ def test_nonregular_file_is_rejected_before_open(
     def fail_open(*args: object, **kwargs: object) -> None:
         raise AssertionError("A path rejected by lstat must not be opened")
 
-    monkeypatch.setattr("infrapilot.parsing.service.os.open", fail_open)
+    monkeypatch.setattr("stackvigia.parsing.service.os.open", fail_open)
 
     result = parse_file(_discovered(path))
 
@@ -193,7 +193,7 @@ def test_open_uses_nofollow_and_nonblock_where_supported(
         captured_flags.append(flags)
         return original_open(target, flags)
 
-    monkeypatch.setattr("infrapilot.parsing.service.os.open", capture)
+    monkeypatch.setattr("stackvigia.parsing.service.os.open", capture)
 
     result = parse_file(_discovered(path))
 
@@ -217,7 +217,7 @@ def test_file_identity_change_during_open_is_rejected(
         fields[1] += 1
         return os.stat_result(fields)
 
-    monkeypatch.setattr("infrapilot.parsing.service.os.fstat", changed_identity)
+    monkeypatch.setattr("stackvigia.parsing.service.os.fstat", changed_identity)
 
     result = parse_file(_discovered(path))
 

@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import ClassVar
 
-from infrapilot.analysis.models import (
+from stackvigia.analysis.models import (
     Finding,
     FindingSeverity,
     NormalizedResource,
@@ -15,7 +15,7 @@ from infrapilot.analysis.models import (
     UnevaluatedCheck,
     UnevaluatedReason,
 )
-from infrapilot.analysis.values import (
+from stackvigia.analysis.values import (
     AttributeView,
     StaticValue,
     ValueState,

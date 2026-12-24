@@ -3,15 +3,15 @@
 from collections.abc import Mapping
 from typing import Any
 
-from infrapilot.analysis.models import (
+from stackvigia.analysis.models import (
     NormalizedResource,
     Platform,
     ResourceIdentity,
     SourceLocation,
     resource_sort_key,
 )
-from infrapilot.analysis.values import AttributeView
-from infrapilot.parsing import FileParseResult, ParseBatchResult
+from stackvigia.analysis.values import AttributeView
+from stackvigia.parsing import FileParseResult, ParseBatchResult
 
 
 def normalize_resources(parsed: ParseBatchResult) -> tuple[NormalizedResource, ...]:

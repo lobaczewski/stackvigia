@@ -1,0 +1,1 @@
+"""StackVigia package."""

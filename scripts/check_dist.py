@@ -1,4 +1,4 @@
-"""Inspect InfraPilot wheel and sdist archives without extracting them.
+"""Inspect StackVigia wheel and sdist archives without extracting them.
 
 Usage: python scripts/check_dist.py DIST_DIR [--project-root PATH]
 
@@ -90,9 +90,10 @@ SDIST_ALLOWED = (
     # only-include; it holds ignore patterns only.
     ".gitignore",
     "pyproject.toml",
+    "LICENSE",
     "README.md",
-    "src/infrapilot/*.py",
-    "src/infrapilot/**/*.py",
+    "src/stackvigia/*.py",
+    "src/stackvigia/**/*.py",
     "tests/*.py",
     "tests/fixtures/**/*.tf",
     "tests/fixtures/**/*.yaml",
@@ -113,7 +114,8 @@ class Project:
     requires_python: str
     dependencies: tuple[str, ...]
     scripts: dict[str, str]
-    package_files: frozenset[str]  # Relative to src/, e.g. "infrapilot/cli.py".
+    license_files: tuple[str, ...]  # Relative to root, e.g. "LICENSE".
+    package_files: frozenset[str]  # Relative to src/, e.g. "stackvigia/cli.py".
     test_files: frozenset[str]  # Relative to root, e.g. "tests/test_cli.py".
 
     @property
@@ -127,7 +129,7 @@ def load_project(root: Path) -> Project:
     package_root = root / "src"
     package_files = frozenset(
         path.relative_to(package_root).as_posix()
-        for path in (package_root / "infrapilot").rglob("*.py")
+        for path in (package_root / "stackvigia").rglob("*.py")
         if "__pycache__" not in path.parts
     )
     test_files = frozenset(
@@ -140,6 +142,7 @@ def load_project(root: Path) -> Project:
         requires_python=project["requires-python"],
         dependencies=tuple(project.get("dependencies", ())),
         scripts=dict(project.get("scripts", {})),
+        license_files=tuple(project.get("license-files", ())),
         package_files=package_files,
         test_files=test_files,
     )
@@ -208,6 +211,14 @@ def check_metadata(text: str, project: Project, label: str) -> list[str]:
             f"{label}: runtime Requires-Dist {actual_requirements} does not match "
             f"pyproject dependencies {expected_requirements}"
         )
+    license_files = sorted(headers.get_all("License-File") or [])
+    if license_files != sorted(project.license_files):
+        errors.append(
+            f"{label}: License-File {license_files} does not match "
+            f"pyproject license-files {sorted(project.license_files)}"
+        )
+    # A license expression describes the whole archive that carries it. None is
+    # declared while the sdist contains the third-party SARIF schema.
     if headers.get("License") or headers.get("License-Expression"):
         errors.append(f"{label}: unexpected license metadata")
     return errors
@@ -225,6 +236,13 @@ def check_wheel(path: Path, project: Project) -> list[str]:
         if len(names) != len(set(names)):
             errors.append("wheel: duplicate member names")
         package: set[str] = set()
+        licenses = {
+            f"{dist_info}/licenses/{name}": name for name in project.license_files
+        }
+        metadata_files = {
+            f"{dist_info}/{name}"
+            for name in ("METADATA", "WHEEL", "RECORD", "entry_points.txt")
+        }
         for info in infos:
             name = info.filename
             reason = unsafe_name_reason(name)
@@ -239,9 +257,9 @@ def check_wheel(path: Path, project: Project) -> list[str]:
             reason = forbidden_reason(name)
             if reason:
                 errors.append(f"wheel: {name!r}: {reason}")
-            elif name.startswith("infrapilot/"):
+            elif name.startswith("stackvigia/"):
                 package.add(name)
-            elif not name.startswith(f"{dist_info}/"):
+            elif name not in metadata_files and name not in licenses:
                 errors.append(f"wheel: unexpected member {name!r}")
         missing = sorted(project.package_files - package)
         extra = sorted(package - project.package_files)
@@ -249,14 +267,17 @@ def check_wheel(path: Path, project: Project) -> list[str]:
             errors.append(f"wheel: missing package files {missing}")
         if extra:
             errors.append(f"wheel: unexpected package files {extra}")
-        for required in ("METADATA", "WHEEL", "RECORD", "entry_points.txt"):
-            if f"{dist_info}/{required}" not in names:
-                errors.append(f"wheel: missing {dist_info}/{required}")
+        for required in sorted(metadata_files | set(licenses)):
+            if required not in names:
+                errors.append(f"wheel: missing {required}")
         if errors:
             return errors
         errors += check_metadata(
             archive.read(f"{dist_info}/METADATA").decode("utf-8"), project, "wheel"
         )
+        for member, source in sorted(licenses.items()):
+            if archive.read(member) != (project.root / source).read_bytes():
+                errors.append(f"wheel: {member} differs from the checkout copy")
         entry_points = configparser.ConfigParser(interpolation=None)
         entry_points.optionxform = str  # type: ignore[assignment]
         entry_points.read_string(
@@ -285,6 +306,7 @@ def check_sdist(path: Path, project: Project) -> list[str]:
         "PKG-INFO",
         "pyproject.toml",
         "README.md",
+        *project.license_files,
         SCHEMA,
         NOTICE,
         *SCRIPTS,

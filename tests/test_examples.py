@@ -19,7 +19,7 @@ from types import ModuleType
 import pytest
 from typer.testing import CliRunner, Result
 
-from infrapilot.cli import app
+from stackvigia.cli import app
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
@@ -43,7 +43,7 @@ RAW_VALUES = (
     "web:1.4.2",
     "var.bucket_acl",
     "demo-settings",
-    "infrapilot-demo-logs",
+    "stackvigia-demo-logs",
 )
 
 runner = CliRunner()
@@ -51,7 +51,7 @@ runner = CliRunner()
 
 def _load_script(name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(
-        f"infrapilot_{name}", ROOT / "scripts" / f"{name}.py"
+        f"stackvigia_{name}", ROOT / "scripts" / f"{name}.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -111,6 +111,24 @@ def test_findings_example_triggers_each_rule_once() -> None:
     }
     registered = {rule["id"] for rule in report["rules"]}
     assert registered == {rule_id for rule_id, _ in FINDINGS}
+
+
+def test_findings_example_fingerprints_are_pinned() -> None:
+    # Code-scanning services match alerts on these values. A change here means
+    # the fingerprint computation changed and needs a new key version.
+    sarif = json.loads(_scan("examples/findings", "--format", "sarif").stdout)
+
+    assert [r["partialFingerprints"] for r in sarif["runs"][0]["results"]] == [
+        {"stackvigiaFinding/v1": digest}
+        for digest in (
+            "1df5879f73fc43d64c9764dbe57bd012d8bb3833ecb13b815dc5751895a3b39c",
+            "9133c381311552b35c1d94e2ae90cbeb747c45b125565c43751450a144646adc",
+            "807cb37a96ce4b9c92d916fb0d7083cd91ffa3c4d9a23248081681be559a1c07",
+            "4f8221a1e2461674a78296d6d2c81321f3751a1ffbb4faac8d1614c15afd34e2",
+            "18f331b221c06a8f01ec0a69d2a459501ce40b5795c02abaffa417697b271c92",
+            "3d4fceed3d5331e07eeee4b116624fecd3f85629af615cea5dadc3ef5ff47100",
+        )
+    ]
 
 
 @pytest.mark.parametrize(
@@ -236,14 +254,14 @@ def test_sarif_uris_are_relative_to_the_working_directory(
 
 
 def _demo_commands() -> list[tuple[int, list[str]]]:
-    """Return (expected status, arguments) for every `expect N infrapilot` line."""
+    """Return (expected status, arguments) for every `expect N stackvigia` line."""
     commands = []
     for line in DEMO.read_text(encoding="utf-8").splitlines():
         if not line.startswith("expect "):
             continue
         tokens = shlex.split(line)
         status, program, arguments = int(tokens[1]), tokens[2], tokens[3:]
-        if program != "infrapilot":
+        if program != "stackvigia":
             continue
         cut = next(
             (i for i, token in enumerate(arguments) if token.startswith((">", "2>"))),
@@ -309,7 +327,7 @@ def test_example_files_are_labelled_synthetic() -> None:
     assert len(files) == 7
     for path in files:
         assert path.read_text(encoding="utf-8").startswith(
-            "# Synthetic InfraPilot demo input."
+            "# Synthetic StackVigia demo input."
         ), path
 
 

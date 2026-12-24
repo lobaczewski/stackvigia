@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.parsing.models import (
+from stackvigia.parsing.models import (
     DEFAULT_PARSE_LIMITS,
     ParseDiagnosticCode,
     ParseLimits,
 )
-from infrapilot.parsing.yaml import parse_yaml
+from stackvigia.parsing.yaml import parse_yaml
 
 FIXTURES = Path(__file__).parent / "fixtures" / "yaml"
 

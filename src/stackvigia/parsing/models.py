@@ -5,7 +5,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final
 
-from infrapilot.discovery import DiagnosticSeverity, FileKind
+from stackvigia.discovery import DiagnosticSeverity, FileKind
 
 
 class ParseDiagnosticCode(StrEnum):

@@ -7,14 +7,14 @@ from pathlib import Path
 from typing import Any, Final
 from urllib.parse import quote
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     Finding,
     FindingSeverity,
     ResourceIdentity,
     RuleMetadata,
 )
-from infrapilot.discovery import DiagnosticSeverity
-from infrapilot.reporting.model import (
+from stackvigia.discovery import DiagnosticSeverity
+from stackvigia.reporting.model import (
     ScanReport,
     ScanStatus,
     report_path,
@@ -27,7 +27,7 @@ SARIF_SCHEMA: Final = (
     "sarif-schema-2.1.0.json"
 )
 SOURCE_ROOT_BASE_ID: Final = "%SRCROOT%"
-FINGERPRINT_KEY: Final = "infrapilotFinding/v1"
+FINGERPRINT_KEY: Final = "stackvigiaFinding/v1"
 
 SARIF_LEVELS: Final = {
     FindingSeverity.LOW: "note",
@@ -59,7 +59,7 @@ def report_to_sarif(report: ScanReport) -> dict[str, Any]:
             {
                 "tool": {
                     "driver": {
-                        "name": "InfraPilot",
+                        "name": "StackVigia",
                         "version": report.tool_version,
                         "semanticVersion": report.tool_version,
                         "rules": [_rule(rule.metadata) for rule in rules],

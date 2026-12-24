@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from typing import Protocol
 
-from infrapilot.analysis.models import (
+from stackvigia.analysis.models import (
     AnalysisResult,
     Finding,
     NormalizedResource,
@@ -13,8 +13,8 @@ from infrapilot.analysis.models import (
     finding_sort_key,
     unevaluated_sort_key,
 )
-from infrapilot.analysis.normalization import normalize_resources
-from infrapilot.parsing import ParseBatchResult
+from stackvigia.analysis.normalization import normalize_resources
+from stackvigia.parsing import ParseBatchResult
 
 
 class Rule(Protocol):
@@ -52,7 +52,7 @@ def analyze(
     """Normalize and analyze parser output without changing parse diagnostics."""
 
     if registry is None:
-        from infrapilot.analysis.rules import DEFAULT_RULE_REGISTRY
+        from stackvigia.analysis.rules import DEFAULT_RULE_REGISTRY
 
         registry = DEFAULT_RULE_REGISTRY
 

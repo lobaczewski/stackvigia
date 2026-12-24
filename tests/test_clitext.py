@@ -17,7 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from clitext import strip_ansi
-from infrapilot.cli import app
+from stackvigia.cli import app
 
 HELP_TOKENS = ("Usage:", "PATH", "--help", "--format", "-f", "--fail-on")
 FORMATS = ("text", "json", "sarif")
@@ -60,7 +60,7 @@ def test_strip_ansi_does_not_invent_missing_options() -> None:
 
 
 def test_strip_ansi_leaves_plain_text_unchanged() -> None:
-    plain = "Usage: infrapilot scan [OPTIONS] PATH\n --format -f  --fail-on\n"
+    plain = "Usage: stackvigia scan [OPTIONS] PATH\n --format -f  --fail-on\n"
 
     assert strip_ansi(plain) == plain
 
@@ -82,7 +82,7 @@ def _help_output(environment: dict[str, str]) -> tuple[int, str]:
     env.update(environment)
     code = (
         "import json; from typer.testing import CliRunner; "
-        "from infrapilot.cli import app; "
+        "from stackvigia.cli import app; "
         "r = CliRunner().invoke(app, ['scan', '--help']); "
         "print(json.dumps({'code': r.exit_code, 'output': r.output}))"
     )

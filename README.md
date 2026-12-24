@@ -1,27 +1,27 @@
-# InfraPilot
+# StackVigia
 
-InfraPilot is a command-line scanner that reads Terraform and Kubernetes configuration files and reports explicitly declared security and reliability problems, such as SSH open to the internet, a public S3 ACL, or a privileged container. It is an independent, original Python project.
+StackVigia is a command-line scanner that reads Terraform and Kubernetes configuration files and reports explicitly declared security and reliability problems, such as SSH open to the internet, a public S3 ACL, or a privileged container. It is an independent, original Python project.
 
-- **Problem:** risky settings in infrastructure code are easy to miss in review. InfraPilot flags a small set of them before anything is applied, with no cloud credentials, cluster access or network connection.
+- **Problem:** risky settings in infrastructure code are easy to miss in review. StackVigia flags a small set of them before anything is applied, with no cloud credentials, cluster access or network connection.
 - **Intended users:** platform, DevOps and security engineers, and reviewers who want a fast, deterministic check on Terraform and Kubernetes files, locally or in CI.
 - **Output:** human-readable text, JSON, or SARIF 2.1.0, with exit statuses designed for CI and a configurable severity threshold.
 
-InfraPilot inspects **declared configuration only**. It does not evaluate Terraform variables or modules, inspect running infrastructure, model effective permissions or network exposure, or map results to a compliance framework. Exit `0` means no confirmed finding at or above the selected threshold, not that the configuration is secure.
+StackVigia inspects **declared configuration only**. It does not evaluate Terraform variables or modules, inspect running infrastructure, model effective permissions or network exposure, or map results to a compliance framework. Exit `0` means no confirmed finding at or above the selected threshold, not that the configuration is secure.
 
 ## Project status
 
-Version 0.1.0, private repository, no project license yet, and not published on PyPI. Six rules (three high, three medium) cover Terraform on AWS and Kubernetes workloads. The wheel and sdist build and install cleanly, and the [CI workflow](#continuous-integration) tests Python 3.11–3.14. See the [roadmap](#roadmap) for what each phase delivered.
+Version 0.1.0, not released and not published on PyPI. The project's own code and documentation are under the MIT License; third-party material is not (see [License](#license)). Six rules (three high, three medium) cover Terraform on AWS and Kubernetes workloads. The wheel and sdist build and install cleanly, and the [CI workflow](#continuous-integration) is configured for Python 3.11–3.14. See the [roadmap](#roadmap) for what each phase delivered.
 
 ## Quick start
 
-InfraPilot is not published on PyPI by this project. Do not run `pip install infrapilot`: it may fail or, if an unrelated third-party package with that name exists, install something else. Install it from a checkout of this repository, or from an unpacked sdist, with Python 3.11 or newer:
+StackVigia is not published on PyPI by this project. Do not run `pip install stackvigia`: it may fail or, if an unrelated third-party package with that name exists, install something else. Install it from a checkout of this repository, or from an unpacked sdist, with Python 3.11 or newer:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --editable ".[dev]"
-infrapilot scan examples/clean        # exit 0: no confirmed findings
-infrapilot scan examples/findings     # exit 1: six findings, one per rule
+stackvigia scan examples/clean        # exit 0: no confirmed findings
+stackvigia scan examples/findings     # exit 1: six findings, one per rule
 ```
 
 To install a built wheel instead of an editable checkout, use the development environment above to build it outside the checkout and install it into a fresh environment:
@@ -30,8 +30,8 @@ To install a built wheel instead of an editable checkout, use the development en
 DIST="$(mktemp -d)"
 python -m build --wheel --outdir "$DIST" .
 python3 -m venv "$DIST/venv"
-"$DIST/venv/bin/python" -m pip install "$DIST"/infrapilot-*.whl
-"$DIST/venv/bin/infrapilot" --help
+"$DIST/venv/bin/python" -m pip install "$DIST"/stackvigia-*.whl
+"$DIST/venv/bin/stackvigia" --help
 ```
 
 Exit statuses `1` and `4` are expected scan results, not command failures; scripts should check the status explicitly.
@@ -94,9 +94,9 @@ Parser dependency ranges are bounded in `pyproject.toml`. The exact versions use
 
 ### Supported and verified Python versions
 
-`requires-python` is `>=3.11`, and the CI workflow tests Python 3.11, 3.12, 3.13, and 3.14. Intended support is not the same as verified support:
+`requires-python` is `>=3.11`, and the CI workflow is configured to test Python 3.11, 3.12, 3.13, and 3.14. Intended support is not the same as verified support:
 
-- **Verified in CI:** the GitHub Actions run for commit `2b713fc` passed the Python 3.11, 3.12, 3.13, and 3.14 test jobs and the Python 3.11 package job (build, archive inspection, clean wheel and sdist installs, smoke tests, and SARIF validation) on GitHub-hosted Ubuntu runners.
+- **CI:** pending. The workflow has not yet run for the current version of the code. It covers the Python 3.11, 3.12, 3.13, and 3.14 test jobs and the Python 3.11 package job (build, archive inspection, clean wheel and sdist installs, smoke tests, and SARIF validation).
 - **Verified locally:** CPython 3.14.4 on Linux: the full test suite, Ruff, `pip check`, wheel and sdist builds, and clean installs of both distributions.
 
 A passing run applies to the dependency versions that run resolved. Transitive dependencies are not locked (see below), so a future dependency release could change the result; that is not guaranteed against.
@@ -137,29 +137,29 @@ python scripts/check_dist.py "$DIST/dist"
 `scripts/check_dist.py` uses only the standard library. It reads archive member names and metadata without extracting anything to disk, and it fails unless all of the following hold:
 
 - There is exactly one non-empty wheel and one non-empty sdist.
-- `Name`, `Version`, `Requires-Python`, the runtime `Requires-Dist` entries, and the `infrapilot` console entry point match `pyproject.toml`.
+- `Name`, `Version`, `Requires-Python`, the runtime `Requires-Dist` entries, and the `stackvigia` console entry point match `pyproject.toml`. `License-File` matches too, and no license expression is declared (see [License](#license)).
 - No member has an unsafe name (absolute, `..`, backslash, or control characters), and the sdist contains no symlinks or other special members.
 - Neither archive contains conversation exports, `session-ses_*` files, `.env` files, virtual environments, caches, bytecode, build output, VCS directories, key or credential files, or SARIF files.
-- The wheel contains exactly the `infrapilot` package plus its `.dist-info` directory.
-- The sdist contains only the allowlisted files, each byte-identical to the checkout. The schema, its NOTICE, the three scripts, every test file, and the exact list of demo documents and example files are required; any other file under `docs/` or `examples/` is rejected.
+- The wheel contains exactly the `stackvigia` package plus the expected `.dist-info` files, including an unmodified `licenses/LICENSE`.
+- The sdist contains only the allowlisted files, each byte-identical to the checkout. `LICENSE`, the schema, its NOTICE, the three scripts, every test file, and the exact list of demo documents and example files are required; any other file under `docs/` or `examples/` is rejected.
 
 Package contents:
 
-- **Wheel:** the `infrapilot` package only. No tests, schema, scripts, documentation, or examples.
-- **Sdist:** `src/infrapilot`, `tests/` (with fixtures, the unmodified SARIF schema, and `tests/schemas/NOTICE.md`), `scripts/check_dist.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `docs/DEMO.md`, `docs/RULES.md`, `docs/QUICKSTART.pt-BR.md`, `examples/README.md` and the seven synthetic example files, `README.md`, and `pyproject.toml`. Relative links in the README and docs therefore also work in an unpacked sdist. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
+- **Wheel:** the `stackvigia` package, its metadata and `LICENSE` only. No tests, schema, scripts, documentation, or examples.
+- **Sdist:** `src/stackvigia`, `tests/` (with fixtures, the unmodified SARIF schema, and `tests/schemas/NOTICE.md`), `scripts/check_dist.py`, `scripts/smoke_installed.py`, `scripts/validate_sarif.py`, `docs/DEMO.md`, `docs/RULES.md`, `docs/QUICKSTART.pt-BR.md`, `examples/README.md` and the seven synthetic example files, `LICENSE`, `README.md`, and `pyproject.toml`. Relative links in the README and docs therefore also work in an unpacked sdist. This is an explicit `only-include` allowlist; it does not rely on `.gitignore`. Hatchling always adds the root `.gitignore` as well, and the checker allows that one file.
 
 Install each distribution in its own fresh virtual environment and run the smoke test from outside the checkout:
 
 ```sh
 python3 -m venv "$DIST/venv-wheel"
-"$DIST/venv-wheel/bin/python" -m pip install "$DIST"/dist/infrapilot-*.whl
+"$DIST/venv-wheel/bin/python" -m pip install "$DIST"/dist/stackvigia-*.whl
 python scripts/smoke_installed.py --python "$DIST/venv-wheel/bin/python" --out "$DIST/smoke-wheel"
-python scripts/validate_sarif.py "$DIST/smoke-wheel/infrapilot-example.sarif"
+python scripts/validate_sarif.py "$DIST/smoke-wheel/stackvigia-example.sarif"
 ```
 
-For the sdist, use `pip install "$DIST"/dist/infrapilot-*.tar.gz` in a second environment, which builds it from source.
+For the sdist, use `pip install "$DIST"/dist/stackvigia-*.tar.gz` in a second environment, which builds it from source.
 
-`scripts/smoke_installed.py` runs the environment's own `infrapilot` executable from a temporary directory, with `PYTHONPATH` and `PYTHONHOME` unset. It also confirms that `infrapilot.__file__` is inside that environment, that the installation is not editable, and that `pip check` passes. Its synthetic fixtures expect:
+`scripts/smoke_installed.py` runs the environment's own `stackvigia` executable from a temporary directory, with `PYTHONPATH` and `PYTHONHOME` unset. It also confirms that `stackvigia.__file__` is inside that environment, that the installation is not editable, and that `pip check` passes. Its synthetic fixtures expect:
 
 - `--help`: exit `0`.
 - A private S3 ACL: exit `0`.
@@ -167,7 +167,7 @@ For the sdist, use `pip install "$DIST"/dist/infrapilot-*.tar.gz` in a second en
 - A partial scan: exit `4` even with a high finding and with `--fail-on none`.
 - A missing path: exit `3`. An invalid `--format`: exit `2`.
 
-It also checks the JSON fields and SARIF results, that stderr is empty in machine formats, and that reports use relative paths and no raw configuration values. It writes the synthetic SARIF to `infrapilot-example.sarif`. `scripts/validate_sarif.py` validates SARIF offline against the pinned schema and exits non-zero on any error.
+It also checks the JSON fields and SARIF results, that stderr is empty in machine formats, and that reports use relative paths and no raw configuration values. It writes the synthetic SARIF to `stackvigia-example.sarif`. `scripts/validate_sarif.py` validates SARIF offline against the pinned schema and exits non-zero on any error.
 
 ## Continuous integration
 
@@ -180,28 +180,28 @@ It also checks the JSON fields and SARIF results, that stderr is empty in machin
   - `actions/upload-artifact` v7.0.2: `cf430e030ddbb5b0abf93d22962f4752f3646cd9`
 - **`test` job:** Python 3.11–3.14 on Ubuntu, with `fail-fast: false` and a 15-minute timeout. It installs `.[dev]`, records versions, then runs `pip check`, `ruff check`, `ruff format --check`, and `pytest`. The job fails if any test is skipped, so offline SARIF schema validation cannot be bypassed.
 - **`package` job:** Python 3.11 (the minimum), after `test`. It builds the wheel and sdist into the runner's temporary directory, runs `check_dist.py`, installs each distribution in a fresh environment and smoke-tests it, validates both generated SARIF files against the schema, and confirms they are identical.
-- **Artifact:** the job uploads one artifact, `infrapilot-dist-and-sarif`, retained for 7 days. It contains exactly three files, each checked to exist and be non-empty first: the wheel, the sdist, and `infrapilot-example.sarif`, generated from synthetic fixtures with relative paths. No workspace, logs, or scan inputs are uploaded.
+- **Artifact:** the job uploads one artifact, `stackvigia-dist-and-sarif`, retained for 7 days. It contains exactly three files, each checked to exist and be non-empty first: the wheel, the sdist, and `stackvigia-example.sarif`, generated from synthetic fixtures with relative paths. No workspace, logs, or scan inputs are uploaded.
 
-Schema validation and artifact upload do not mean GitHub Code Scanning has accepted the report. This workflow does not upload SARIF to Code Scanning. Enabling that later would require Code Scanning to be available for this private repository, a `security-events: write` permission, and checking how the service processes these results. No package is published, and no release or tag is created.
+Schema validation and artifact upload do not mean GitHub Code Scanning has accepted the report. This workflow does not upload SARIF to Code Scanning. Enabling that later would require Code Scanning to be available for the repository, a `security-events: write` permission, and checking how the service processes these results. No package is published, and no release or tag is created.
 
 ## CLI
 
 Inspect the available commands:
 
 ```sh
-infrapilot --help
-infrapilot scan --help
+stackvigia --help
+stackvigia scan --help
 ```
 
 Discover and parse a single file or recursively process a directory:
 
 ```sh
-infrapilot scan PATH
-infrapilot scan examples/findings
-infrapilot scan examples/findings/main.tf
+stackvigia scan PATH
+stackvigia scan examples/findings
+stackvigia scan examples/findings/main.tf
 ```
 
-Discovered files are written to stdout in lexical path order, one record per line. Each record retains the Phase 2 type and tab-separated path format. Discovery and parsing summaries follow the records. For example, `infrapilot scan examples/clean` prints:
+Discovered files are written to stdout in lexical path order, one record per line. Each record retains the Phase 2 type and tab-separated path format. Discovery and parsing summaries follow the records. For example, `stackvigia scan examples/clean` prints:
 
 ```text
 yaml-candidate	examples/clean/deployment.yaml
@@ -223,9 +223,9 @@ Tabs, newlines, terminal escape characters, and other non-printable characters i
 ## Reports and severity thresholds
 
 ```sh
-infrapilot scan ./infrastructure --format json > infrapilot.json
-infrapilot scan ./infrastructure --format sarif > infrapilot.sarif
-infrapilot scan ./infrastructure --fail-on high
+stackvigia scan ./infrastructure --format json > stackvigia.json
+stackvigia scan ./infrastructure --format sarif > stackvigia.sarif
+stackvigia scan ./infrastructure --fail-on high
 ```
 
 | Option | Values | Default |
@@ -259,12 +259,12 @@ Output is deterministic, indented, and ASCII-only: control characters and non-AS
 The SARIF output is a single-run [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log:
 
 - `$schema` is the official OASIS schema URI (`https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json`).
-- `tool.driver.rules` lists every registered rule with its title, remediation, default level, and its InfraPilot severity as the `severity` property.
+- `tool.driver.rules` lists every registered rule with its title, remediation, default level, and its StackVigia severity as the `severity` property.
 - Severity maps to SARIF levels as `critical`/`high` → `error`, `medium` → `warning`, `low` → `note`. Results also carry the original `severity` property, so `high` and `critical` remain distinguishable. No numeric `security-severity` score is emitted: the rules have no CVSS-style scoring, and inventing one would imply a precision they do not have. GitHub code scanning therefore shows these as ordinary errors, warnings, and notes rather than security-severity levels.
 - Each finding is a result with a physical location (the file) and a logical location (the resource reference). YAML document indices and subjects are result properties. No line regions are reported, because successfully parsed resources do not carry line metadata.
-- Paths inside the working directory are relative URIs with `uriBaseId` `%SRCROOT%`; see [Report paths](#report-paths). `originalUriBaseIds` is omitted, so the report does not disclose the absolute checkout location; code-scanning services resolve `%SRCROOT%` to the repository root. For uploads, run the scan from the repository root, such as `infrapilot scan . --format sarif`.
+- Paths inside the working directory are relative URIs with `uriBaseId` `%SRCROOT%`; see [Report paths](#report-paths). `originalUriBaseIds` is omitted, so the report does not disclose the absolute checkout location; code-scanning services resolve `%SRCROOT%` to the repository root. For uploads, run the scan from the repository root, such as `stackvigia scan . --format sarif`.
 - `partialFingerprints` is computed from the normalized path, so it is the same whether the scan was started with a relative or an absolute path.
-- `partialFingerprints` holds a line-independent SHA-256 hash (`infrapilotFinding/v1`) of the rule, source path, document, resource identity, and subject.
+- `partialFingerprints` holds a line-independent SHA-256 hash (`stackvigiaFinding/v1`) of the rule, source path, document, resource identity, and subject. The key name was changed before the first release, so reports from earlier development builds use a different key; the hash values are computed the same way.
 - Discovery and parsing diagnostics and unevaluated checks are `toolExecutionNotifications`, not results. `executionSuccessful` is `false` only for fatal scans; partial scans are flagged with the run property `scanStatus: partial`.
 
 `tests/test_sarif_schema.py` validates findings, partial, fatal, outside-root, and undecodable-path reports against a vendored copy of the official OASIS SARIF 2.1.0 schema, pinned by SHA-256, with the development-only `jsonschema` package (tested with 4.26.0, Draft 4 validator, as the schema declares). Validation runs offline, and a negative test confirms that invalid logs are rejected. The schema is © OASIS Open and is vendored unmodified. It is used by the tests and `scripts/validate_sarif.py`, and it is shipped in the sdist but not the wheel. See [`tests/schemas/NOTICE.md`](tests/schemas/NOTICE.md) for its source, hash, and the full OASIS Notices text. JSON Schema `format` keywords such as `uri` are not checked by `jsonschema` without optional extras, so URI syntax is covered by the encoding tests instead. The output has not been uploaded to a code-scanning service.
@@ -300,7 +300,7 @@ Terraform `.tf.json` and `.tfvars` files are explicitly unsupported, as are JSON
 
 ## Terraform parsing
 
-Terraform files are decoded as UTF-8 and parsed with python-hcl2. InfraPilot does not evaluate expressions, call functions, render templates, initialize providers, or resolve variables, modules, resources, data sources, or external references.
+Terraform files are decoded as UTF-8 and parsed with python-hcl2. StackVigia does not evaluate expressions, call functions, render templates, initialize providers, or resolve variables, modules, resources, data sources, or external references.
 
 Expressions and unresolved dynamic values remain represented as unevaluated expression strings in the structured result. This is structural preservation, not byte-for-byte source preservation: comments, whitespace, and exact formatting are not retained. Empty and comment-only Terraform files are valid empty configurations.
 
@@ -394,7 +394,7 @@ On a stable filesystem:
 - The opened descriptor is checked with `fstat()` and must refer to the same regular file that was checked.
 - Reads are bounded to the configured size plus one byte so growth beyond the limit is detected.
 
-Path checking and opening are separate operations and are not atomic. `O_NOFOLLOW` protects the final component where supported, but intermediate components can still be replaced concurrently. InfraPilot therefore does **not** claim absolute protection against filesystem races or hostile concurrent changes. Scans of security-sensitive trees should use a stable, trusted filesystem snapshot.
+Path checking and opening are separate operations and are not atomic. `O_NOFOLLOW` protects the final component where supported, but intermediate components can still be replaced concurrently. StackVigia therefore does **not** claim absolute protection against filesystem races or hostile concurrent changes. Scans of security-sensitive trees should use a stable, trusted filesystem snapshot.
 
 ## Errors and partial scans
 
@@ -413,7 +413,7 @@ Parsing adds these stable diagnostic codes:
 
 An unreadable input directory or invalid explicit input is fatal. An unreadable nested directory is skipped, siblings are still returned, and the result is marked incomplete. Individual file read or parse failures are recoverable warnings: other discovered files are still parsed. A scan in which every discovered file fails parsing is partial rather than a fatal discovery error.
 
-InfraPilot does not change permissions or modify scanned files.
+StackVigia does not change permissions or modify scanned files.
 
 ### Diagnostic confidentiality
 
@@ -433,7 +433,7 @@ Informational unevaluated rule checks do not independently trigger exit `4`. Exi
 
 ## Scan boundaries
 
-Scans perform no network requests, subprocess execution, Terraform or kubectl commands, expression evaluation, runtime or effective-security analysis, automatic fixes, AI integration, or file modifications. Reports are written only to stdout; InfraPilot does not create report files itself.
+Scans perform no network requests, subprocess execution, Terraform or kubectl commands, expression evaluation, runtime or effective-security analysis, automatic fixes, AI integration, or file modifications. Reports are written only to stdout; StackVigia does not create report files itself.
 
 ## Roadmap
 
@@ -443,8 +443,8 @@ Scans perform no network requests, subprocess execution, Terraform or kubectl co
 4. **Normalized model and rule engine — completed:** stable resource representations, rule interfaces, severities, source-backed references, six initial security checks, and security-finding exit behavior.
 5. **Reporting — completed:** snake_case JSON (`schema_version` 1.0.0) and SARIF 2.1.0 reports, severity thresholds, clean machine-readable stdout, and offline validation against the official SARIF schema.
 6. **CI and packaging — completed:** GitHub Actions on Python 3.11–3.14 with pinned actions and read-only permissions, verified wheel and sdist builds, archive inspection, and clean-install smoke tests. No publishing.
-7. **Documentation and demo — current:** product-focused README, rule reference, five-minute demo with synthetic examples, and a Brazilian Portuguese quick start.
-8. **Release preparation — planned:** release decisions such as licensing, versioning, and distribution. Nothing is released, tagged, or published before then.
+7. **Documentation and demo — completed:** product-focused README, rule reference, five-minute demo with synthetic examples, and a Brazilian Portuguese quick start.
+8. **Release preparation — current:** project naming and an MIT license for the project's own code and documentation. Decisions on third-party schema redistribution, versioning, and distribution are still open. Nothing is released, tagged, or published before then.
 
 ## Quality checks
 
@@ -457,3 +457,11 @@ git diff --check
 ```
 
 See [Building and verifying distributions](#building-and-verifying-distributions) for the package checks.
+
+## License
+
+The project's own source code and documentation are licensed under the [MIT License](LICENSE), Copyright (c) 2026 Alexandre Garcia.
+
+The MIT License does **not** cover the third-party material in `tests/schemas/`: `sarif-schema-2.1.0.json` is an unmodified OASIS SARIF 2.1.0 schema file, described in [`tests/schemas/NOTICE.md`](tests/schemas/NOTICE.md) together with the OASIS notices. It is used only for offline validation in development. It is in the repository and the sdist, but not in the wheel.
+
+A package license expression describes the whole archive that carries it, so the package metadata lists `LICENSE` as a license file and does not declare an expression. That decision is pending until the terms for redistributing the schema are settled.

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from infrapilot.analysis.values import AttributeView
+from stackvigia.analysis.values import AttributeView
 
 
 class Platform(StrEnum):

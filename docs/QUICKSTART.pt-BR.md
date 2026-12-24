@@ -1,18 +1,18 @@
-# InfraPilot: guia rápido (pt-BR)
+# StackVigia: guia rápido (pt-BR)
 
-O InfraPilot é uma CLI em Python que analisa arquivos de configuração Terraform (`.tf`) e Kubernetes (`.yaml`, `.yml`) em busca de declarações inseguras, como SSH aberto para a internet, bucket S3 com ACL pública ou contêiner privilegiado. A análise é estática: o InfraPilot só lê os arquivos, não executa Terraform nem kubectl e não acessa a rede, a nuvem ou um cluster.
+O StackVigia é uma CLI em Python que analisa arquivos de configuração Terraform (`.tf`) e Kubernetes (`.yaml`, `.yml`) em busca de declarações inseguras, como SSH aberto para a internet, bucket S3 com ACL pública ou contêiner privilegiado. A análise é estática: o StackVigia só lê os arquivos, não executa Terraform nem kubectl e não acessa a rede, a nuvem ou um cluster.
 
 A documentação completa está em inglês, no [README](../README.md). Este guia cobre apenas o essencial.
 
 ## Instalação
 
-O projeto **não** publica o InfraPilot no PyPI. Não use `pip install infrapilot`: esse comando pode falhar ou, se existir no PyPI um pacote de terceiros com esse nome, instalar algo que não tem relação com este projeto. Instale a partir de uma cópia deste repositório (ou de um sdist descompactado), com Python 3.11 ou mais recente:
+O projeto **não** publica o StackVigia no PyPI. Não use `pip install stackvigia`: esse comando pode falhar ou, se existir no PyPI um pacote de terceiros com esse nome, instalar algo que não tem relação com este projeto. Instale a partir de uma cópia deste repositório (ou de um sdist descompactado), com Python 3.11 ou mais recente:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --editable ".[dev]"
-infrapilot --help
+stackvigia --help
 ```
 
 ## Primeiro uso
@@ -20,11 +20,11 @@ infrapilot --help
 Os arquivos em [`examples/`](../examples/README.md) são entradas sintéticas para o scanner. Não servem para implantar nada: nunca rode `terraform apply` nem `kubectl apply` com eles.
 
 ```sh
-infrapilot scan examples/clean                       # código 0: nenhum achado confirmado
-infrapilot scan examples/findings                    # código 1: seis achados, um por regra
-infrapilot scan examples/findings --fail-on critical # código 0: os mesmos seis achados, todos abaixo do limite
+stackvigia scan examples/clean                       # código 0: nenhum achado confirmado
+stackvigia scan examples/findings                    # código 1: seis achados, um por regra
+stackvigia scan examples/findings --fail-on critical # código 0: os mesmos seis achados, todos abaixo do limite
 saida="$(mktemp -d)"
-infrapilot scan examples/findings --format sarif > "$saida/infrapilot.sarif"   # código 1
+stackvigia scan examples/findings --format sarif > "$saida/stackvigia.sarif"   # código 1
 ```
 
 O relatório SARIF fica em uma pasta temporária nova, criada pelo `mktemp -d`; apague-a com `rm -r "$saida"` quando terminar.
@@ -51,6 +51,10 @@ O `--fail-on` (`low`, `medium`, `high`, `critical` ou `none`) muda apenas o cód
 - Mesmo sem nenhum achado, o resultado vale só para a **configuração declarada** e para as seis regras existentes. Não é prova de que a infraestrutura é segura.
 - Valores que dependem de variáveis ou expressões do Terraform não são avaliados. Eles aparecem como verificações não avaliadas, que são apenas informativas.
 - Os relatórios não incluem trechos de código nem valores brutos, mas trazem caminhos de arquivos e nomes de recursos, que podem ser sensíveis.
+
+## Licença
+
+O código e a documentação do próprio projeto estão sob a [licença MIT](../LICENSE). Ela **não** cobre o esquema SARIF da OASIS em `tests/schemas/`, que é material de terceiros; veja o [NOTICE](../tests/schemas/NOTICE.md).
 
 ## Próximos passos
 

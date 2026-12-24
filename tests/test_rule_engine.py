@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     Finding,
     FindingSeverity,
     RuleMetadata,
@@ -14,8 +14,8 @@ from infrapilot.analysis import (
     RuleRegistry,
     analyze,
 )
-from infrapilot.parsing import ParseBatchResult
-from infrapilot.parsing.terraform import parse_terraform
+from stackvigia.parsing import ParseBatchResult
+from stackvigia.parsing.terraform import parse_terraform
 
 
 class _SyntheticRule:

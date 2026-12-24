@@ -1,8 +1,8 @@
-# InfraPilot examples
+# StackVigia examples
 
-Every file in this directory is **synthetic, inert scanner input** for demonstrating InfraPilot. These files are not infrastructure recommendations, not deployment material, and not taken from any real environment. Do not run `terraform init`, `plan` or `apply`, or `kubectl apply`, against them, and do not connect them to a cloud account or cluster. InfraPilot itself only reads them.
+Every file in this directory is **synthetic, inert scanner input** for demonstrating StackVigia. These files are not infrastructure recommendations, not deployment material, and not taken from any real environment. Do not run `terraform init`, `plan` or `apply`, or `kubectl apply`, against them, and do not connect them to a cloud account or cluster. StackVigia itself only reads them.
 
-Names are generic (`demo-web`, `infrapilot-demo-logs`), hosts use the reserved `example.invalid` domain, and the only CIDR besides `0.0.0.0/0` is `192.0.2.0/24`, a range reserved for documentation (RFC 5737). The files contain no credentials, account IDs, real hostnames or personal data. `tests/test_examples.py` checks the expected results and runs simple pattern checks for credential-like content; those checks are not a complete secret scanner.
+Names are generic (`demo-web`, `stackvigia-demo-logs`), hosts use the reserved `example.invalid` domain, and the only CIDR besides `0.0.0.0/0` is `192.0.2.0/24`, a range reserved for documentation (RFC 5737). The files contain no credentials, account IDs, real hostnames or personal data. `tests/test_examples.py` checks the expected results and runs simple pattern checks for credential-like content; those checks are not a complete secret scanner.
 
 | Directory | Contents | Expected result |
 | --- | --- | --- |

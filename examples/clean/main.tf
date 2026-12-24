@@ -1,12 +1,12 @@
-# Synthetic InfraPilot demo input. Inert scanner input, not deployment material.
+# Synthetic StackVigia demo input. Inert scanner input, not deployment material.
 # Expected: no confirmed findings.
 
 resource "aws_s3_bucket" "demo_logs" {
-  bucket = "infrapilot-demo-logs"
+  bucket = "stackvigia-demo-logs"
 }
 
 resource "aws_s3_bucket_acl" "demo_logs" {
-  bucket = "infrapilot-demo-logs"
+  bucket = "stackvigia-demo-logs"
   acl    = "private"
 }
 

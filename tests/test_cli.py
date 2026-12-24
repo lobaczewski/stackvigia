@@ -1,4 +1,4 @@
-"""Tests for the InfraPilot command-line interface."""
+"""Tests for the StackVigia command-line interface."""
 
 import errno
 import os
@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from clitext import strip_ansi
-from infrapilot.cli import app
+from stackvigia.cli import app
 
 runner = CliRunner()
 

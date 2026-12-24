@@ -1,17 +1,17 @@
-"""Versioned InfraPilot JSON report."""
+"""Versioned StackVigia JSON report."""
 
 import json
 from collections import Counter
 from pathlib import Path
 from typing import Any, Final
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     Finding,
     FindingSeverity,
     ResourceIdentity,
     UnevaluatedCheck,
 )
-from infrapilot.reporting.model import (
+from stackvigia.reporting.model import (
     TOOL_NAME,
     ScanReport,
     report_path,

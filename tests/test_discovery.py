@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.discovery import (
+from stackvigia.discovery import (
     DEFAULT_EXCLUDED_DIRECTORIES,
     Diagnostic,
     DiagnosticCode,

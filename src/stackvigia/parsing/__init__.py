@@ -1,6 +1,6 @@
 """Public parsing interfaces."""
 
-from infrapilot.parsing.models import (
+from stackvigia.parsing.models import (
     DEFAULT_PARSE_LIMITS,
     FileParseResult,
     KubernetesResource,
@@ -11,7 +11,7 @@ from infrapilot.parsing.models import (
     TerraformDocument,
     YamlDocument,
 )
-from infrapilot.parsing.service import parse_file, parse_files
+from stackvigia.parsing.service import parse_file, parse_files
 
 __all__ = [
     "DEFAULT_PARSE_LIMITS",

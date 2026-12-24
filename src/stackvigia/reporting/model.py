@@ -6,17 +6,17 @@ from enum import StrEnum
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path, PurePosixPath
 
-from infrapilot.analysis import AnalysisResult, Finding, ResourceIdentity
-from infrapilot.analysis.engine import RuleRegistry
-from infrapilot.discovery import DiscoveryResult
-from infrapilot.parsing import ParseBatchResult
-from infrapilot.reporting.thresholds import (
+from stackvigia.analysis import AnalysisResult, Finding, ResourceIdentity
+from stackvigia.analysis.engine import RuleRegistry
+from stackvigia.discovery import DiscoveryResult
+from stackvigia.parsing import ParseBatchResult
+from stackvigia.reporting.thresholds import (
     SeverityThreshold,
     findings_at_or_above,
     scan_exit_code,
 )
 
-TOOL_NAME = "infrapilot"
+TOOL_NAME = "stackvigia"
 
 
 class ScanStatus(StrEnum):
@@ -79,7 +79,7 @@ def build_report(
 ) -> ScanReport:
     """Create a report snapshot using the default rule registry if none is given."""
     if registry is None:
-        from infrapilot.analysis.rules import DEFAULT_RULE_REGISTRY
+        from stackvigia.analysis.rules import DEFAULT_RULE_REGISTRY
 
         registry = DEFAULT_RULE_REGISTRY
     return ScanReport(

@@ -1,21 +1,21 @@
-"""Command-line interface for InfraPilot."""
+"""Command-line interface for StackVigia."""
 
 from enum import StrEnum
 from pathlib import Path
 
 import typer
 
-from infrapilot.analysis import AnalysisResult, Finding, analyze
-from infrapilot.discovery import DiscoveryResult, discover
-from infrapilot.parsing import ParseBatchResult, parse_files
-from infrapilot.reporting import (
+from stackvigia.analysis import AnalysisResult, Finding, analyze
+from stackvigia.discovery import DiscoveryResult, discover
+from stackvigia.parsing import ParseBatchResult, parse_files
+from stackvigia.reporting import (
     ScanReport,
     SeverityThreshold,
     build_report,
     render_json,
     render_sarif,
 )
-from infrapilot.reporting.model import resource_reference
+from stackvigia.reporting.model import resource_reference
 
 
 class OutputFormat(StrEnum):

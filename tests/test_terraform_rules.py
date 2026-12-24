@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     AnalysisResult,
     FindingSeverity,
     Rule,
@@ -12,12 +12,12 @@ from infrapilot.analysis import (
     UnevaluatedReason,
     analyze,
 )
-from infrapilot.analysis.rules.terraform import (
+from stackvigia.analysis.rules.terraform import (
     PublicS3AclRule,
     UnrestrictedSshIngressRule,
 )
-from infrapilot.parsing import ParseBatchResult
-from infrapilot.parsing.terraform import parse_terraform
+from stackvigia.parsing import ParseBatchResult
+from stackvigia.parsing.terraform import parse_terraform
 
 
 def _analyze(source: str, rule: Rule) -> AnalysisResult:

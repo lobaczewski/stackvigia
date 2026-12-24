@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from enum import StrEnum
 from typing import Final
 
-from infrapilot.analysis import Finding, FindingSeverity
+from stackvigia.analysis import Finding, FindingSeverity
 
 SEVERITY_RANK: Final = {
     FindingSeverity.LOW: 1,

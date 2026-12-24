@@ -3,8 +3,8 @@
 from pathlib import Path
 from typing import Any
 
-from infrapilot.discovery import DiagnosticSeverity
-from infrapilot.parsing.models import (
+from stackvigia.discovery import DiagnosticSeverity
+from stackvigia.parsing.models import (
     KubernetesResource,
     ParseDiagnostic,
     ParseDiagnosticCode,

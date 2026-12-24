@@ -1,7 +1,7 @@
 """Public normalized-resource and static-analysis interfaces."""
 
-from infrapilot.analysis.engine import Rule, RuleRegistry, analyze
-from infrapilot.analysis.models import (
+from stackvigia.analysis.engine import Rule, RuleRegistry, analyze
+from stackvigia.analysis.models import (
     AnalysisResult,
     Finding,
     FindingSeverity,
@@ -14,8 +14,8 @@ from infrapilot.analysis.models import (
     UnevaluatedCheck,
     UnevaluatedReason,
 )
-from infrapilot.analysis.normalization import normalize_resources
-from infrapilot.analysis.values import AttributeView, StaticValue, ValueState
+from stackvigia.analysis.normalization import normalize_resources
+from stackvigia.analysis.values import AttributeView, StaticValue, ValueState
 
 __all__ = [
     "AnalysisResult",

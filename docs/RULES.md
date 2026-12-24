@@ -1,8 +1,8 @@
-# InfraPilot rule reference
+# StackVigia rule reference
 
-InfraPilot 0.1.0 has six built-in rules: three high and three medium. There are no low or critical rules yet, although `--fail-on low` and `--fail-on critical` are accepted.
+StackVigia 0.1.0 has six built-in rules: three high and three medium. There are no low or critical rules yet, although `--fail-on low` and `--fail-on critical` are accepted.
 
-Every rule inspects **declared configuration** only. A rule reports a finding only when a concrete, literal declaration matches. InfraPilot does not evaluate Terraform variables, expressions, modules or `count`/`for_each`, render templates, contact a cluster or cloud API, or model effective permissions, admission controllers or network paths. The rules are not a compliance benchmark and do not claim complete coverage of any risk.
+Every rule inspects **declared configuration** only. A rule reports a finding only when a concrete, literal declaration matches. StackVigia does not evaluate Terraform variables, expressions, modules or `count`/`for_each`, render templates, contact a cluster or cloud API, or model effective permissions, admission controllers or network paths. The rules are not a compliance benchmark and do not claim complete coverage of any risk.
 
 Each rule has three possible outcomes for each place it checks:
 

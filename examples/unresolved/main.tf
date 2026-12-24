@@ -1,12 +1,12 @@
-# Synthetic InfraPilot demo input. Inert scanner input, not deployment material.
+# Synthetic StackVigia demo input. Inert scanner input, not deployment material.
 # Expected: no confirmed findings and one unevaluated TF-002 check, because
-# InfraPilot does not evaluate Terraform variables.
+# StackVigia does not evaluate Terraform variables.
 
 variable "bucket_acl" {
   type = string
 }
 
 resource "aws_s3_bucket_acl" "demo_variable" {
-  bucket = "infrapilot-demo-variable"
+  bucket = "stackvigia-demo-variable"
   acl    = var.bucket_acl
 }

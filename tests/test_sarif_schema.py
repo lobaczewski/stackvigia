@@ -11,21 +11,21 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     AnalysisResult,
     UnevaluatedCheck,
     UnevaluatedReason,
     analyze,
 )
-from infrapilot.discovery import (
+from stackvigia.discovery import (
     Diagnostic,
     DiagnosticCode,
     DiagnosticSeverity,
     DiscoveryResult,
     discover,
 )
-from infrapilot.parsing import ParseBatchResult, parse_files
-from infrapilot.reporting import SeverityThreshold, build_report, render_sarif
+from stackvigia.parsing import ParseBatchResult, parse_files
+from stackvigia.reporting import SeverityThreshold, build_report, render_sarif
 
 SCHEMA_PATH = Path(__file__).parent / "schemas" / "sarif-schema-2.1.0.json"
 # OASIS SARIF 2.1.0 errata01 schema, downloaded once from
@@ -119,7 +119,7 @@ def test_fatal_report_is_schema_valid(validator) -> None:
 
 
 def test_outside_root_and_undecodable_paths_are_schema_valid(validator) -> None:
-    from infrapilot.analysis import FindingSeverity
+    from stackvigia.analysis import FindingSeverity
     from test_reporting import _finding
 
     undecodable = b"bad\xff.tf".decode("utf-8", "surrogateescape")

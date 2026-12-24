@@ -4,15 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.analysis import ValueState, normalize_resources
-from infrapilot.analysis.values import AttributeView, is_unresolved_expression
-from infrapilot.parsing import (
+from stackvigia.analysis import ValueState, normalize_resources
+from stackvigia.analysis.values import AttributeView, is_unresolved_expression
+from stackvigia.parsing import (
     DEFAULT_PARSE_LIMITS,
     ParseBatchResult,
     ParseDiagnosticCode,
 )
-from infrapilot.parsing.terraform import parse_terraform
-from infrapilot.parsing.yaml import parse_yaml
+from stackvigia.parsing.terraform import parse_terraform
+from stackvigia.parsing.yaml import parse_yaml
 
 
 def _terraform(text: str, name: str = "main.tf") -> ParseBatchResult:

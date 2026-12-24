@@ -1,12 +1,12 @@
-"""Smoke-test an installed InfraPilot from outside the source checkout.
+"""Smoke-test an installed StackVigia from outside the source checkout.
 
 Usage: python scripts/smoke_installed.py --python VENV/bin/python --out DIR
 
-Runs the ``infrapilot`` executable that belongs to the given environment from
+Runs the ``stackvigia`` executable that belongs to the given environment from
 a temporary working directory, with PYTHONPATH and PYTHONHOME unset. Synthetic,
 non-sensitive fixtures are written to that directory. Checks exit codes, the
 stdout/stderr policy, JSON fields and SARIF results against the documented
-contract, then writes the synthetic SARIF report to DIR/infrapilot-example.sarif
+contract, then writes the synthetic SARIF report to DIR/stackvigia-example.sarif
 for separate schema validation. Exit codes 1 and 4 from the scanner are
 expected results here, not failures of this script.
 """
@@ -23,7 +23,7 @@ from pathlib import Path
 CHECKOUT = Path(__file__).resolve().parent.parent
 
 # Expected findings for the "findings" fixture, from the rule metadata in
-# src/infrapilot/analysis/rules (TF-002 high, K8S-004 medium).
+# src/stackvigia/analysis/rules (TF-002 high, K8S-004 medium).
 EXPECTED_FINDINGS = [("TF-002", "high"), ("K8S-004", "medium")]
 SARIF_LEVELS = {"TF-002": "error", "K8S-004": "warning"}
 
@@ -100,14 +100,14 @@ def write_fixtures(work: Path) -> None:
 
 
 def verify_installation(python: Path, work: Path) -> Path:
-    """Check that infrapilot is imported from the environment, not the checkout."""
+    """Check that stackvigia is imported from the environment, not the checkout."""
     probe = run(
         [
             str(python),
             "-c",
-            "import json, sys, importlib.metadata as m, infrapilot;"
-            "d = m.distribution('infrapilot');"
-            "print(json.dumps({'file': infrapilot.__file__, 'prefix': sys.prefix,"
+            "import json, sys, importlib.metadata as m, stackvigia;"
+            "d = m.distribution('stackvigia');"
+            "print(json.dumps({'file': stackvigia.__file__, 'prefix': sys.prefix,"
             " 'version': d.version, 'direct_url': d.read_text('direct_url.json')}))",
         ],
         work,
@@ -116,18 +116,18 @@ def verify_installation(python: Path, work: Path) -> Path:
     info = json.loads(probe.stdout)
     module = Path(info["file"]).resolve()
     prefix = Path(info["prefix"]).resolve()
-    check(module.is_relative_to(prefix), f"infrapilot imported from {module}")
-    check(not module.is_relative_to(CHECKOUT), "infrapilot imported from checkout")
+    check(module.is_relative_to(prefix), f"stackvigia imported from {module}")
+    check(not module.is_relative_to(CHECKOUT), "stackvigia imported from checkout")
     direct_url = json.loads(info["direct_url"] or "{}")
     check(
         not direct_url.get("dir_info", {}).get("editable", False),
-        "infrapilot is an editable install",
+        "stackvigia is an editable install",
     )
     pip = run([str(python), "-m", "pip", "check"], work)
     check(pip.returncode == 0, f"pip check failed: {pip.stdout}{pip.stderr}")
-    executable = python.parent / ("infrapilot.exe" if os.name == "nt" else "infrapilot")
+    executable = python.parent / ("stackvigia.exe" if os.name == "nt" else "stackvigia")
     check(executable.is_file(), f"console script not found: {executable}")
-    print(f"installed: infrapilot {info['version']} at {module.parent}")
+    print(f"installed: stackvigia {info['version']} at {module.parent}")
     return executable
 
 
@@ -228,7 +228,7 @@ def run_cases(cli: Path, work: Path, out: Path) -> None:
         check("security-severity" not in rule["properties"], "security-severity")
 
     out.mkdir(parents=True, exist_ok=True)
-    target = out / "infrapilot-example.sarif"
+    target = out / "stackvigia-example.sarif"
     target.write_text(result.stdout, encoding="utf-8")
     print(f"wrote {target} ({len(run_['results'])} results)")
 
@@ -241,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
 
     python = args.python.absolute()
     out = args.out.absolute()
-    with tempfile.TemporaryDirectory(prefix="infrapilot-smoke-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="stackvigia-smoke-") as temporary:
         work = Path(temporary).resolve()
         if work.is_relative_to(CHECKOUT):
             print("error: temporary directory is inside the checkout", file=sys.stderr)

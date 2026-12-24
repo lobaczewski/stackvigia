@@ -6,12 +6,12 @@ import stat
 from collections.abc import Iterable
 from pathlib import Path
 
-from infrapilot.discovery import (
+from stackvigia.discovery import (
     DiagnosticSeverity,
     DiscoveredFile,
     FileKind,
 )
-from infrapilot.parsing.models import (
+from stackvigia.parsing.models import (
     DEFAULT_PARSE_LIMITS,
     FileParseResult,
     ParseBatchResult,
@@ -19,8 +19,8 @@ from infrapilot.parsing.models import (
     ParseDiagnosticCode,
     ParseLimits,
 )
-from infrapilot.parsing.terraform import parse_terraform
-from infrapilot.parsing.yaml import parse_yaml
+from stackvigia.parsing.terraform import parse_terraform
+from stackvigia.parsing.yaml import parse_yaml
 
 _READ_CHUNK_BYTES = 64 * 1024
 

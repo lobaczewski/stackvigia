@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from clitext import strip_ansi
-from infrapilot.cli import app
+from stackvigia.cli import app
 
 runner = CliRunner()
 

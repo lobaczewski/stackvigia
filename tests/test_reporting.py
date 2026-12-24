@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     AnalysisResult,
     Finding,
     FindingSeverity,
@@ -17,16 +17,16 @@ from infrapilot.analysis import (
     UnevaluatedReason,
     analyze,
 )
-from infrapilot.analysis.rules import DEFAULT_RULE_REGISTRY
-from infrapilot.discovery import (
+from stackvigia.analysis.rules import DEFAULT_RULE_REGISTRY
+from stackvigia.discovery import (
     Diagnostic,
     DiagnosticCode,
     DiagnosticSeverity,
     DiscoveryResult,
     discover,
 )
-from infrapilot.parsing import ParseBatchResult, parse_files
-from infrapilot.reporting import (
+from stackvigia.parsing import ParseBatchResult, parse_files
+from stackvigia.reporting import (
     JSON_SCHEMA_VERSION,
     ScanStatus,
     SeverityThreshold,
@@ -36,8 +36,8 @@ from infrapilot.reporting import (
     render_sarif,
     scan_exit_code,
 )
-from infrapilot.reporting.model import ReportPath, report_path
-from infrapilot.reporting.sarif import FINGERPRINT_KEY
+from stackvigia.reporting.model import ReportPath, report_path
+from stackvigia.reporting.sarif import FINGERPRINT_KEY
 
 
 def _finding(
@@ -150,7 +150,7 @@ def test_json_report_structure_and_counts(tmp_path: Path) -> None:
     data = json.loads(render_json(_scan(tmp_path)))
 
     assert data["schema_version"] == JSON_SCHEMA_VERSION
-    assert data["tool"]["name"] == "infrapilot"
+    assert data["tool"]["name"] == "stackvigia"
     assert data["scan"] == {
         "root": tmp_path.as_posix(),
         "status": "complete",
@@ -290,7 +290,7 @@ def test_sarif_log_structure(tmp_path: Path) -> None:
     )
     (run,) = log["runs"]
     driver = run["tool"]["driver"]
-    assert driver["name"] == "InfraPilot"
+    assert driver["name"] == "StackVigia"
     rule_ids = [rule["id"] for rule in driver["rules"]]
     assert rule_ids == sorted(rule_ids)
     tf002 = driver["rules"][rule_ids.index("TF-002")]
@@ -340,7 +340,7 @@ def test_sarif_relative_paths_use_source_root(
 
 
 def test_sarif_fingerprints_are_stable_and_distinct() -> None:
-    from infrapilot.reporting.sarif import _fingerprint
+    from stackvigia.reporting.sarif import _fingerprint
 
     root = Path("/repo")
 

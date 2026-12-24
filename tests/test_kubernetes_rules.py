@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 import yaml
 
-from infrapilot.analysis import (
+from stackvigia.analysis import (
     AnalysisResult,
     FindingSeverity,
     Rule,
@@ -14,14 +14,14 @@ from infrapilot.analysis import (
     UnevaluatedReason,
     analyze,
 )
-from infrapilot.analysis.rules.kubernetes import (
+from stackvigia.analysis.rules.kubernetes import (
     LatestImageTagRule,
     MissingReadinessProbesRule,
     MissingResourceLimitsRule,
     PrivilegedContainersRule,
 )
-from infrapilot.parsing import DEFAULT_PARSE_LIMITS, ParseBatchResult
-from infrapilot.parsing.yaml import parse_yaml
+from stackvigia.parsing import DEFAULT_PARSE_LIMITS, ParseBatchResult
+from stackvigia.parsing.yaml import parse_yaml
 
 _WORKLOAD_KINDS = [
     ("v1", "Pod"),

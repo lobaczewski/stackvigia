@@ -7,9 +7,9 @@ import yaml
 from yaml.events import AliasEvent
 from yaml.nodes import MappingNode
 
-from infrapilot.discovery import DiagnosticSeverity, FileKind
-from infrapilot.parsing.kubernetes import recognize_kubernetes_document
-from infrapilot.parsing.models import (
+from stackvigia.discovery import DiagnosticSeverity, FileKind
+from stackvigia.parsing.kubernetes import recognize_kubernetes_document
+from stackvigia.parsing.models import (
     FileParseResult,
     ParseDiagnostic,
     ParseDiagnosticCode,

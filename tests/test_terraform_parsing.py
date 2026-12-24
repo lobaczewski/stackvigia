@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from infrapilot.parsing.models import ParseDiagnosticCode
-from infrapilot.parsing.terraform import parse_terraform
+from stackvigia.parsing.models import ParseDiagnosticCode
+from stackvigia.parsing.terraform import parse_terraform
 
 FIXTURES = Path(__file__).parent / "fixtures" / "terraform"
 
