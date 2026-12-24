@@ -1,6 +1,6 @@
-"""Regression tests for the distribution checker, SARIF validator script and
-the vendored schema notice. Archives are synthetic and built in memory from
-the checkout's own files; no real secrets or transcripts are used."""
+"""Regression tests for the distribution checker and SARIF validator script.
+Archives are synthetic and built in memory from the checkout's own files; no
+real secrets or transcripts are used."""
 
 import hashlib
 import importlib.util
@@ -85,8 +85,6 @@ def _sdist_members() -> dict[str, bytes]:
         "README.md",
         "LICENSE",
         ".gitignore",
-        check_dist.SCHEMA,
-        check_dist.NOTICE,
         *check_dist.SCRIPTS,
         *check_dist.DEMO_FILES,
         *(f"src/{name}" for name in PROJECT.package_files),
@@ -147,7 +145,8 @@ def test_project_metadata_comes_from_pyproject() -> None:
         ("stackvigia/__pycache__/cli.cpython-314.pyc", "forbidden component"),
         (".venv/lib/site.py", "forbidden component"),
         ("tests/test_cli.py", "unexpected member"),
-        ("schemas/sarif-schema-2.1.0.json", "unexpected member"),
+        ("schemas/sarif-schema-2.1.0.json", "forbidden component"),
+        ("2026-01-01-000000-synthetic-export.txt", "forbidden component"),
         ("docs/DEMO.md", "unexpected member"),
         ("examples/findings/main.tf", "unexpected member"),
         ("stackvigia/examples/main.tf", "unexpected package files"),
@@ -208,6 +207,12 @@ def test_wheel_rejects_symlink_member(tmp_path: Path) -> None:
         ("dist/stackvigia.whl", "forbidden component"),
         ("credentials.json", "forbidden component"),
         ("tests/fixtures/synthetic.pem", "forbidden component"),
+        ("2026-01-01-000000-synthetic-export.txt", "forbidden component"),
+        ("tests/schemas/sarif-schema-2.1.0.json", "forbidden component"),
+        ("tests/fixtures/SARIF-Schema.json", "forbidden component"),
+        ("tests/.sarif-fixture-abc123", "forbidden component"),
+        ("tests/schemas/NOTICE.md", "unexpected member"),
+        ("tests/schemas/fixture.zip", "unexpected member"),
         ("docs/extra.md", "unexpected member"),
         ("docs/DEMO.pt-BR.md", "unexpected member"),
         ("examples/notes.md", "unexpected member"),
@@ -226,26 +231,55 @@ def test_sdist_rejects_unexpected_content(
     assert any(reason in error for error in errors), errors
 
 
-@pytest.mark.parametrize(
-    "required", [check_dist.SCHEMA, check_dist.NOTICE, "scripts/validate_sarif.py"]
-)
-def test_sdist_requires_schema_notice_and_scripts(
-    tmp_path: Path, required: str
-) -> None:
+@pytest.mark.parametrize("required", check_dist.SCRIPTS)
+def test_sdist_requires_scripts(tmp_path: Path, required: str) -> None:
     errors = check_dist.check_sdist(_sdist(tmp_path, drop={required}), PROJECT)
     assert any("missing required files" in e and required in e for e in errors)
 
 
-def test_sdist_rejects_modified_schema_or_notice(tmp_path: Path) -> None:
-    errors = check_dist.check_sdist(
-        _sdist(
-            tmp_path,
-            replace={check_dist.SCHEMA: b"{}", check_dist.NOTICE: b"changed"},
-        ),
-        PROJECT,
+def test_archives_reject_the_official_schema_under_any_name(tmp_path: Path) -> None:
+    schema = validate_sarif.read_schema()
+    wheel = check_dist.check_wheel(
+        _wheel(tmp_path, extra={"stackvigia/cli.py": schema}), PROJECT
     )
-    assert any(check_dist.SCHEMA in e and "differs" in e for e in errors), errors
-    assert any(check_dist.NOTICE in e and "differs" in e for e in errors), errors
+    sdist = check_dist.check_sdist(
+        _sdist(tmp_path, replace={"tests/fixtures/yaml/merge.yaml": schema}), PROJECT
+    )
+
+    assert "wheel: 'stackvigia/cli.py': third-party OASIS content" in wheel, wheel
+    assert (
+        "sdist: 'tests/fixtures/yaml/merge.yaml': third-party OASIS content" in sdist
+    ), sdist
+
+
+def test_archives_reject_every_pinned_third_party_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert len(check_dist.VENDORED) == 3  # The schema and two former notices.
+    assert check_dist.VENDORED[112768] == validate_sarif.SCHEMA_SHA256
+
+    content = b"synthetic stand-in for a former notice"
+    digest = hashlib.sha256(content).hexdigest()
+    monkeypatch.setitem(check_dist.VENDORED, len(content), digest)
+    wheel = _wheel(tmp_path, extra={f"{DIST_INFO}/licenses/NOTICE": content})
+    sdist = _sdist(tmp_path, extra={"docs/NOTICE.md": content})
+
+    for errors in (
+        check_dist.check_wheel(wheel, PROJECT),
+        check_dist.check_sdist(sdist, PROJECT),
+    ):
+        assert any("third-party OASIS content" in e for e in errors), errors
+
+
+def test_checkout_contains_no_third_party_oasis_files() -> None:
+    copies = [
+        path.relative_to(ROOT).as_posix()
+        for directory in ("src", "tests", "scripts", "docs", "examples", ".github")
+        for path in (ROOT / directory).rglob("*")
+        if path.is_file() and check_dist.is_vendored(path.read_bytes())
+    ]
+    assert copies == []
+    assert not (ROOT / "tests" / "schemas").exists()
 
 
 def test_sdist_rejects_unsafe_and_special_members(tmp_path: Path) -> None:
@@ -309,40 +343,51 @@ def test_validate_sarif_script_accepts_valid_and_rejects_invalid(
 
 def test_validate_sarif_refuses_a_schema_with_the_wrong_hash(tmp_path: Path) -> None:
     tampered = tmp_path / "schema.json"
-    tampered.write_bytes(validate_sarif.SCHEMA_PATH.read_bytes() + b"\n")
+    tampered.write_bytes(validate_sarif.read_schema() + b"\n")
 
     with pytest.raises(SystemExit, match="schema hash mismatch"):
         validate_sarif.load_validator(tampered)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (None, "STACKVIGIA_SARIF_SCHEMA is not set"),
+        ("", "STACKVIGIA_SARIF_SCHEMA is not set"),
+        ("relative.json", "must be an absolute path"),
+        ("{tmp}/missing.json", "not found or not a file"),
+        ("{tmp}", "not found or not a file"),
+        ("{tmp}/wrong.json", "schema hash mismatch"),
+    ],
+)
+def test_validate_sarif_fails_with_instructions_without_the_exact_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None, message: str
+) -> None:
+    (tmp_path / "wrong.json").write_text("{}", encoding="utf-8")
+    if value is None:
+        monkeypatch.delenv(validate_sarif.SCHEMA_ENV, raising=False)
+    else:
+        monkeypatch.setenv(
+            validate_sarif.SCHEMA_ENV, value.replace("{tmp}", str(tmp_path))
+        )
+
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "validate_sarif.py"), "any.sarif"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert "scripts/fetch_sarif_schema.py --output" in result.stderr
+    assert validate_sarif.SCHEMA_SHA256 in result.stderr
 
 
 def test_validator_script_and_test_pin_the_same_schema_hash() -> None:
     from test_sarif_schema import SCHEMA_SHA256
 
     assert validate_sarif.SCHEMA_SHA256 == SCHEMA_SHA256
-    assert (
-        hashlib.sha256(validate_sarif.SCHEMA_PATH.read_bytes()).hexdigest()
-        == SCHEMA_SHA256
-    )
-
-
-def test_notice_reproduces_the_full_oasis_notices() -> None:
-    notice = (ROOT / check_dist.NOTICE).read_text(encoding="utf-8")
-
-    for passage in (
-        "Copyright © OASIS Open 2023. All Rights Reserved.",
-        "provided that the above copyright notice and this section are included "
-        "on all such copies and derivative works.",
-        "The limited permissions granted above are perpetual and will not be "
-        "revoked by OASIS or its successors or assigns.",
-        "OASIS DISCLAIMS ALL WARRANTIES",
-        "[OASIS requests that any OASIS Party",
-        "[OASIS invites any party to contact the OASIS TC Administrator",
-        "[OASIS takes no position regarding the validity or scope",
-        "Please see https://www.oasis-open.org/policies-guidelines/trademark/",
-        "https://github.com/oasis-tcs/sarif-spec/issues/583",
-        validate_sarif.SCHEMA_SHA256,
-    ):
-        assert passage in notice
+    assert hashlib.sha256(validate_sarif.read_schema()).hexdigest() == SCHEMA_SHA256
 
 
 def test_smoke_script_strips_ansi_like_the_test_helper() -> None:
@@ -408,7 +453,7 @@ def test_license_is_mit_for_the_author_without_contact_details() -> None:
 
 
 def test_license_file_is_declared_without_a_license_expression() -> None:
-    # An expression would describe the whole sdist, including the OASIS schema.
+    # Declaring an expression is a separate release decision (see README).
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
     assert PROJECT.license_files == ("LICENSE",)
@@ -459,15 +504,12 @@ def test_wheel_rejects_undeclared_license_file_metadata(tmp_path: Path) -> None:
 
 def test_project_files_use_only_the_current_name() -> None:
     former = "infra" + "pilot"  # Split so this file does not match itself.
-    vendored = ROOT / "tests" / "schemas"  # Third-party notice, kept unmodified.
     paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "pyproject.toml"]
     for directory in ("src", "tests", "scripts", "docs", "examples", ".github"):
         paths += (
             path
             for path in (ROOT / directory).rglob("*")
-            if path.is_file()
-            and "__pycache__" not in path.parts
-            and vendored not in path.parents
+            if path.is_file() and "__pycache__" not in path.parts
         )
 
     stale = [

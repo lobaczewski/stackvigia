@@ -54,7 +54,9 @@ O `--fail-on` (`low`, `medium`, `high`, `critical` ou `none`) muda apenas o cód
 
 ## Licença
 
-O código e a documentação do próprio projeto estão sob a [licença MIT](../LICENSE). Ela **não** cobre o esquema SARIF da OASIS em `tests/schemas/`, que é material de terceiros; veja o [NOTICE](../tests/schemas/NOTICE.md).
+O código e a documentação do próprio projeto estão sob a [licença MIT](../LICENSE). O esquema SARIF 2.1.0 pertence à OASIS e **não** é distribuído com o projeto nem coberto por essa licença.
+
+O esquema só é necessário para rodar os testes e validar relatórios SARIF. Quem desenvolve o projeto baixa o arquivo oficial uma vez com `scripts/fetch_sarif_schema.py` e informa o caminho na variável `STACKVIGIA_SARIF_SCHEMA`; veja [SARIF schema fixture](../README.md#sarif-schema-fixture) (em inglês), inclusive para máquinas sem rede. As varreduras não usam o esquema e continuam totalmente offline.
 
 ## Próximos passos
 

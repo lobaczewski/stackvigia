@@ -1,39 +1,74 @@
-"""Validate SARIF files offline against the vendored OASIS SARIF 2.1.0 schema.
+"""Validate SARIF files offline against the official OASIS SARIF 2.1.0 schema.
 
 Usage: python scripts/validate_sarif.py REPORT.sarif [REPORT.sarif ...]
 
-The schema is read from tests/schemas/ next to this script's project root and
-must match the pinned SHA-256; it is never downloaded. Requires the
-development-only ``jsonschema`` package. Exits 0 only if every file is valid.
+The schema is third-party material that is not part of this project. It is read
+from the absolute path in STACKVIGIA_SARIF_SCHEMA and must match the pinned
+SHA-256; this script never downloads it. scripts/fetch_sarif_schema.py prepares
+the file. Requires the development-only ``jsonschema`` package. Exits 0 only if
+every file is valid.
 """
 
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
-SCHEMA_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "tests"
-    / "schemas"
-    / "sarif-schema-2.1.0.json"
-)
+SCHEMA_ENV = "STACKVIGIA_SARIF_SCHEMA"
+SCHEMA_MAX_BYTES = 1024 * 1024
 SCHEMA_SHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e"
 
 
-def load_validator(schema_path: Path = SCHEMA_PATH):
-    """Return a Draft 4 validator for the pinned schema, or raise SystemExit."""
-    import jsonschema  # Development-only dependency; failing to import is fatal.
+SCHEMA_HELP = (
+    "Prepare the official schema once with\n"
+    "  python scripts/fetch_sarif_schema.py --output /path/outside/checkout.json\n"
+    f"and set {SCHEMA_ENV} to that absolute path. Without network access, copy the "
+    "same file from another machine; its SHA-256 must be\n"
+    f"  {SCHEMA_SHA256}"
+)
 
-    raw = schema_path.read_bytes()
+
+def read_schema(schema_path: Path | None = None) -> bytes:
+    """Return the verified schema bytes, or raise SystemExit with instructions.
+
+    The path defaults to the STACKVIGIA_SARIF_SCHEMA environment variable.
+    """
+    if schema_path is None:
+        value = os.environ.get(SCHEMA_ENV, "")
+        if not value:
+            raise SystemExit(f"error: {SCHEMA_ENV} is not set. {SCHEMA_HELP}")
+        schema_path = Path(value)
+        if not schema_path.is_absolute():
+            raise SystemExit(
+                f"error: {SCHEMA_ENV} must be an absolute path. {SCHEMA_HELP}"
+            )
+    if not schema_path.is_file():
+        raise SystemExit(
+            f"error: SARIF schema not found or not a file: {schema_path}. {SCHEMA_HELP}"
+        )
+    try:
+        with schema_path.open("rb") as handle:
+            raw = handle.read(SCHEMA_MAX_BYTES + 1)
+    except OSError as error:
+        raise SystemExit(
+            f"error: cannot read SARIF schema {schema_path}: {error}. {SCHEMA_HELP}"
+        ) from error
     digest = hashlib.sha256(raw).hexdigest()
     if digest != SCHEMA_SHA256:
         raise SystemExit(
             f"error: schema hash mismatch for {schema_path}: {digest} "
-            f"(expected {SCHEMA_SHA256})"
+            f"(expected {SCHEMA_SHA256}). {SCHEMA_HELP}"
         )
-    schema = json.loads(raw)
+    return raw
+
+
+def load_validator(schema_path: Path | None = None):
+    """Return a Draft 4 validator for the pinned schema, or raise SystemExit."""
+    import jsonschema  # Development-only dependency; failing to import is fatal.
+
+    schema = json.loads(read_schema(schema_path))
     validator_class = jsonschema.validators.validator_for(schema)
     if validator_class is not jsonschema.Draft4Validator:
         raise SystemExit(f"error: unexpected schema draft: {validator_class.__name__}")

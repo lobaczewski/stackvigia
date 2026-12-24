@@ -59,6 +59,14 @@ jobs:
       - name: Check formatting
         run: ruff format --check .
 
+      - name: Fetch the official SARIF schema (external test fixture, SHA-256 pinned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema="$RUNNER_TEMP/sarif-schema-2.1.0.json"
+          python scripts/fetch_sarif_schema.py --output "$schema"
+          echo "STACKVIGIA_SARIF_SCHEMA=$schema" >> "$GITHUB_ENV"
+
       - name: Run tests (offline SARIF schema validation is mandatory)
         shell: bash
         run: |
@@ -120,7 +128,15 @@ jobs:
             "$GITHUB_WORKSPACE/scripts/smoke_installed.py" \
             --python "$RUNNER_TEMP/venv-sdist/bin/python" --out "$RUNNER_TEMP/smoke-sdist"
 
-      - name: Validate generated SARIF against the vendored OASIS schema
+      - name: Fetch the official SARIF schema (external test fixture, SHA-256 pinned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema="$RUNNER_TEMP/sarif-schema-2.1.0.json"
+          python scripts/fetch_sarif_schema.py --output "$schema"
+          echo "STACKVIGIA_SARIF_SCHEMA=$schema" >> "$GITHUB_ENV"
+
+      - name: Validate generated SARIF against the official OASIS schema
         run: |
           python scripts/validate_sarif.py \
             "$RUNNER_TEMP/smoke-wheel/stackvigia-example.sarif" \

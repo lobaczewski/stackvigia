@@ -9,9 +9,8 @@ version = "0.1.0"
 description = "A CLI for analyzing Terraform and Kubernetes configuration files."
 readme = "README.md"
 requires-python = ">=3.11"
-# No `license` expression yet: it would apply to every archive as a whole, and
-# the sdist also contains the third-party SARIF schema (tests/schemas/NOTICE.md).
-# LICENSE covers the project's own code and documentation. See README, "License".
+# LICENSE covers the project's own code and documentation. A `license` expression
+# is not declared yet; it is a separate release decision. See README, "License".
 license-files = ["LICENSE"]
 dependencies = [
     "PyYAML>=6.0.5,<7",
@@ -42,6 +41,7 @@ only-include = [
     "src/stackvigia",
     "tests",
     "scripts/check_dist.py",
+    "scripts/fetch_sarif_schema.py",
     "scripts/smoke_installed.py",
     "scripts/validate_sarif.py",
     # Demo documentation and synthetic examples, listed file by file. Keep in
@@ -61,7 +61,8 @@ only-include = [
     "README.md",
     "pyproject.toml",
 ]
-exclude = ["__pycache__", "*.py[cod]"]
+# The third-party SARIF schema is an external test fixture, never packaged.
+exclude = ["__pycache__", "*.py[cod]", "*sarif-schema*.json", ".sarif-fixture-*"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

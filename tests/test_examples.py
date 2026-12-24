@@ -385,8 +385,6 @@ def _anchors(path: Path) -> set[str]:
 def _in_sdist(relative: str) -> bool:
     shipped = {
         "README.md",
-        check_dist.NOTICE,
-        check_dist.SCHEMA,
         *check_dist.SCRIPTS,
         *check_dist.DEMO_FILES,
     }

@@ -11,6 +11,7 @@ memory; nothing is written to disk. Exits 0 only if both archives pass.
 import argparse
 import configparser
 import fnmatch
+import hashlib
 import re
 import stat
 import sys
@@ -22,10 +23,17 @@ from email.parser import HeaderParser
 from pathlib import Path, PurePosixPath
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = "tests/schemas/sarif-schema-2.1.0.json"
-NOTICE = "tests/schemas/NOTICE.md"
+# Third-party OASIS material that must not be shipped under any name: the SARIF
+# 2.1.0 schema and two notice files that once accompanied it. Size in bytes ->
+# SHA-256, so that only members of a matching size need to be read.
+VENDORED = {
+    112768: "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e",
+    6074: "15c6e75eb5de2411ae208fcc10a57b25a6d94b0e6f2ea8cf036f1c3a4ccf06b7",
+    1409: "058da97e9584d4c35f91d7cf8c8878fc20f9dd354e170bc23a98265582d38137",
+}
 SCRIPTS = (
     "scripts/check_dist.py",
+    "scripts/fetch_sarif_schema.py",
     "scripts/smoke_installed.py",
     "scripts/validate_sarif.py",
 )
@@ -51,6 +59,9 @@ DEMO_FILES = (
 FORBIDDEN_COMPONENTS = (
     "session-ses_*",
     "*claude-code-v*",
+    "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-*.txt",
+    "*sarif-schema*.json",
+    ".sarif-fixture-*",
     ".venv",
     "venv",
     ".env",
@@ -97,8 +108,6 @@ SDIST_ALLOWED = (
     "tests/*.py",
     "tests/fixtures/**/*.tf",
     "tests/fixtures/**/*.yaml",
-    SCHEMA,
-    NOTICE,
     *SCRIPTS,
     *DEMO_FILES,
 )
@@ -187,6 +196,11 @@ def forbidden_reason(path: str) -> str | None:
     return None
 
 
+def is_vendored(content: bytes) -> bool:
+    """Return whether ``content`` is a byte-identical copy of OASIS material."""
+    return VENDORED.get(len(content)) == hashlib.sha256(content).hexdigest()
+
+
 def check_metadata(text: str, project: Project, label: str) -> list[str]:
     errors: list[str] = []
     headers = HeaderParser().parsestr(text)
@@ -217,8 +231,7 @@ def check_metadata(text: str, project: Project, label: str) -> list[str]:
             f"{label}: License-File {license_files} does not match "
             f"pyproject license-files {sorted(project.license_files)}"
         )
-    # A license expression describes the whole archive that carries it. None is
-    # declared while the sdist contains the third-party SARIF schema.
+    # No license expression is declared in pyproject.toml, so none is expected.
     if headers.get("License") or headers.get("License-Expression"):
         errors.append(f"{label}: unexpected license metadata")
     return errors
@@ -254,6 +267,8 @@ def check_wheel(path: Path, project: Project) -> list[str]:
                 errors.append(f"wheel: symbolic link member {name!r}")
             if info.is_dir():
                 continue
+            if info.file_size in VENDORED and is_vendored(archive.read(info)):
+                errors.append(f"wheel: {name!r}: third-party OASIS content")
             reason = forbidden_reason(name)
             if reason:
                 errors.append(f"wheel: {name!r}: {reason}")
@@ -307,8 +322,6 @@ def check_sdist(path: Path, project: Project) -> list[str]:
         "pyproject.toml",
         "README.md",
         *project.license_files,
-        SCHEMA,
-        NOTICE,
         *SCRIPTS,
         *DEMO_FILES,
         *(f"src/{name}" for name in project.package_files),
@@ -336,6 +349,10 @@ def check_sdist(path: Path, project: Project) -> list[str]:
             relative = PurePosixPath(*parts[1:]).as_posix() if len(parts) > 1 else ""
             if relative in seen:
                 errors.append(f"sdist: duplicate member {relative!r}")
+            if member.size in VENDORED:
+                handle = archive.extractfile(member)
+                if handle and is_vendored(handle.read()):
+                    errors.append(f"sdist: {relative!r}: third-party OASIS content")
             reason = forbidden_reason(relative)
             if reason:
                 errors.append(f"sdist: {relative!r}: {reason}")
@@ -361,7 +378,7 @@ def check_sdist(path: Path, project: Project) -> list[str]:
         if missing:
             errors.append(f"sdist: missing required files {missing}")
         # Every packaged file except generated PKG-INFO must be byte-identical
-        # to the checkout copy (this covers the schema and its NOTICE).
+        # to the checkout copy.
         for relative, member in sorted(seen.items()):
             if relative == "PKG-INFO":
                 continue

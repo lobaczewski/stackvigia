@@ -1,7 +1,9 @@
 """Offline validation of SARIF output against the official OASIS 2.1.0 schema.
 
-The schema is vendored in ``tests/schemas/`` and pinned by SHA-256, so the test
-never accesses the network. ``jsonschema`` is a development-only dependency.
+The schema is an external fixture that this project does not distribute. It is
+read from STACKVIGIA_SARIF_SCHEMA and pinned by SHA-256; the tests never access
+the network and fail, rather than skip, if the file is missing or different.
+``jsonschema`` is a development-only dependency.
 """
 
 import hashlib
@@ -26,16 +28,16 @@ from stackvigia.discovery import (
 )
 from stackvigia.parsing import ParseBatchResult, parse_files
 from stackvigia.reporting import SeverityThreshold, build_report, render_sarif
+from test_packaging import validate_sarif
 
-SCHEMA_PATH = Path(__file__).parent / "schemas" / "sarif-schema-2.1.0.json"
-# OASIS SARIF 2.1.0 errata01 schema, downloaded once from
+# OASIS SARIF 2.1.0 errata01 schema, prepared by scripts/fetch_sarif_schema.py from
 # https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json
 SCHEMA_SHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e"
 
 
 @pytest.fixture(scope="module")
 def validator():
-    raw = SCHEMA_PATH.read_bytes()
+    raw = validate_sarif.read_schema()
     assert hashlib.sha256(raw).hexdigest() == SCHEMA_SHA256
     schema = json.loads(raw)
     validator_class = jsonschema.validators.validator_for(schema)

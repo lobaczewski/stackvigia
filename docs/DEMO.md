@@ -1,6 +1,6 @@
 # Five-minute StackVigia demo
 
-This script demonstrates StackVigia 0.1.0 on the synthetic files in [`examples/`](../examples/README.md). Those files are inert scanner input: never apply them with Terraform or kubectl. The demo makes no network calls and changes no files except the temporary reports it writes.
+This script demonstrates StackVigia 0.1.0 on the synthetic files in [`examples/`](../examples/README.md). Those files are inert scanner input: never apply them with Terraform or kubectl. The scans make no network calls, and the demo changes no files except the temporary files it writes.
 
 All output below was captured from an installed `stackvigia` 0.1.0 wheel, run from the repository root. Output from your run should match apart from line wrapping. StackVigia is not published on PyPI.
 
@@ -14,7 +14,15 @@ python3 -m venv .venv
 python -m pip install --editable ".[dev]"
 ```
 
-The development extra provides `jsonschema`, which step 5 needs to validate SARIF; the schema itself is in `tests/schemas/`. To present from a built wheel instead, see [Quick start](../README.md#quick-start) and run step 5 with the development environment's `python`.
+The development extra provides `jsonschema`, which step 5 needs to validate SARIF. Step 5 also needs the official OASIS schema, which is not part of this project. Download it before the demo, while you have a network connection (see [SARIF schema fixture](../README.md#sarif-schema-fixture), also for machines without one):
+
+```sh
+fixture="$(mktemp -d)"
+python scripts/fetch_sarif_schema.py --output "$fixture/sarif-schema-2.1.0.json"
+export STACKVIGIA_SARIF_SCHEMA="$fixture/sarif-schema-2.1.0.json"
+```
+
+To present from a built wheel instead, see [Quick start](../README.md#quick-start) and run step 5 with the development environment's `python`.
 
 Paste this helper into the shell first. It runs a command, prints a message and returns non-zero if the exit status is not the expected one, and returns zero otherwise. StackVigia exits `1` or `4` on purpose in this demo, so a non-zero status alone is not a failure.
 
@@ -131,7 +139,7 @@ python scripts/validate_sarif.py "$out/findings.sarif"
 valid: <temporary directory>/findings.sarif: SARIF 2.1.0, 6 result(s)
 ```
 
-The validator prints the real temporary path where `<temporary directory>` is shown. It checks the report offline against the vendored official OASIS SARIF 2.1.0 schema; it needs the development environment. A valid report is not the same as a GitHub Code Scanning upload, which this project does not perform.
+The validator prints the real temporary path where `<temporary directory>` is shown. It checks the report offline against the official OASIS SARIF 2.1.0 schema; it needs the development environment and the schema file from the setup. A valid report is not the same as a GitHub Code Scanning upload, which this project does not perform.
 
 Report paths are relative to the **current working directory**, not to the scanned folder: run from the repository root, the SARIF URIs are `examples/findings/deployment.yaml` and `examples/findings/main.tf`, with `uriBaseId` `%SRCROOT%`. Paths outside the working directory are reported as absolute paths, so run scans from the repository root.
 
