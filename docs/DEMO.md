@@ -6,7 +6,7 @@ All output below was captured from an installed `stackvigia` 0.1.0 wheel, run fr
 
 ## Setup (before the demo)
 
-From the root of an StackVigia checkout or an unpacked sdist, with Python 3.11 or newer:
+From the root of a StackVigia checkout or an unpacked sdist, with Python 3.11 or newer:
 
 ```sh
 python3 -m venv .venv

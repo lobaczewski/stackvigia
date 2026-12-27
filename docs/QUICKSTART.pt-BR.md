@@ -15,7 +15,7 @@ python -m pip install --editable ".[dev]"
 stackvigia --help
 ```
 
-A versão 0.1.0 ainda não foi lançada. Localmente, ela foi verificada apenas com o Python 3.14.4 no Linux; os testes de CI com Python 3.11 a 3.14 estão configurados, mas ainda não foram executados para a versão atual do código.
+Esta é a versão 0.1.0. Qualquer lançamento oficial fica na página de Releases deste repositório no GitHub, não no PyPI. A execução nº 1 da CI passou em 27/12/2026 para o commit `03c1f49`, com testes no Python 3.11, 3.12, 3.13 e 3.14 e a verificação dos pacotes no Python 3.11. Esse resultado vale só para esse commit; os commits posteriores têm as próprias execuções. Localmente, a verificação foi feita apenas com o Python 3.14.4 no Linux.
 
 ## Primeiro uso
 

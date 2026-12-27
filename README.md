@@ -10,7 +10,7 @@ StackVigia inspects **declared configuration only**. It does not evaluate Terraf
 
 ## Project status
 
-Version 0.1.0, not released and not published on PyPI. The project's own code and documentation are under the MIT License (see [License](#license)). Six rules (three high, three medium) cover Terraform on AWS and Kubernetes workloads. The wheel and sdist build and install cleanly, and the [CI workflow](#continuous-integration) is configured for Python 3.11–3.14. See the [roadmap](#roadmap) for what each phase delivered.
+Version 0.1.0. StackVigia is not published on PyPI; any official release is listed on this repository's GitHub Releases page. The project's own code and documentation are under the MIT License (see [License](#license)). Six rules (three high, three medium) cover Terraform on AWS and Kubernetes workloads. The wheel and sdist build and install cleanly, and the [CI workflow](#continuous-integration) tests Python 3.11–3.14. See the [roadmap](#roadmap) for what each phase delivered.
 
 ## Quick start
 
@@ -96,7 +96,7 @@ Parser dependency ranges are bounded in `pyproject.toml`. The exact versions use
 
 `requires-python` is `>=3.11`, and the CI workflow is configured to test Python 3.11, 3.12, 3.13, and 3.14. Intended support is not the same as verified support:
 
-- **CI:** pending. The workflow has not yet run for the current version of the code. It covers the Python 3.11, 3.12, 3.13, and 3.14 test jobs and the Python 3.11 package job (build, archive inspection, clean wheel and sdist installs, smoke tests, and SARIF validation).
+- **CI:** run #1 passed on 2026-12-27 for commit `03c1f49`: the Python 3.11, 3.12, 3.13, and 3.14 test jobs and the Python 3.11 package job (build, archive inspection, clean wheel and sdist installs, smoke tests, and SARIF validation). That result applies to that commit only; later commits have their own runs.
 - **Verified locally:** CPython 3.14.4 on Linux: the full test suite, Ruff, `pip check`, wheel and sdist builds, and clean installs of both distributions.
 
 A passing run applies to the dependency versions that run resolved. Transitive dependencies are not locked (see below), so a future dependency release could change the result; that is not guaranteed against.
@@ -477,7 +477,7 @@ Scans perform no network requests, subprocess execution, Terraform or kubectl co
 5. **Reporting — completed:** snake_case JSON (`schema_version` 1.0.0) and SARIF 2.1.0 reports, severity thresholds, clean machine-readable stdout, and offline validation against the official SARIF schema.
 6. **CI and packaging — completed:** GitHub Actions on Python 3.11–3.14 with pinned actions and read-only permissions, verified wheel and sdist builds, archive inspection, and clean-install smoke tests. No publishing.
 7. **Documentation and demo — completed:** product-focused README, rule reference, five-minute demo with synthetic examples, and a Brazilian Portuguese quick start.
-8. **Release preparation — current:** project naming and an MIT license for the project's own code and documentation. The OASIS SARIF schema is no longer distributed; it is an external test fixture. The package metadata declares the MIT license, and CI uses a hash-pinned pip. Decisions on versioning and distribution are still open. Nothing is released, tagged, or published before then.
+8. **Release preparation — current:** project naming and an MIT license for the project's own code and documentation. The OASIS SARIF schema is no longer distributed; it is an external test fixture. The package metadata declares the MIT license, and CI uses a hash-pinned pip. Any official release is distributed through this repository's GitHub Releases page, not PyPI.
 
 ## Quality checks
 
